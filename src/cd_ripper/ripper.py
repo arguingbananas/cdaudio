@@ -61,13 +61,16 @@ def rip_cd(device: str, output_dir: Path, format: str, metadata: dict):
             else:
                 _check_tool("ffmpeg")
                 output_file = output_dir / numbered_wav.with_suffix(f".{format}").name
-                subprocess.run([
-                    "ffmpeg",
-                    "-y",
-                    "-i",
-                    str(numbered_wav),
-                    str(output_file),
-                ], check=True)
+                subprocess.run(
+                    [
+                        "ffmpeg",
+                        "-y",
+                        "-i",
+                        str(numbered_wav),
+                        str(output_file),
+                    ],
+                    check=True,
+                )
                 numbered_wav.unlink()
 
             if format in {"mp3", "flac"}:
