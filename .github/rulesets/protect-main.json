@@ -52,6 +52,9 @@
           },
           {
             "context": "pip-audit"
+          },
+          {
+            "context": "dependency-review"
           }
         ]
       }
