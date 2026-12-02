@@ -5,6 +5,8 @@ from pathlib import Path
 from mutagen.easyid3 import EasyID3
 from mutagen.flac import FLAC
 
+from cd_ripper.paths import UNKNOWN_ALBUM, UNKNOWN_ARTIST, safe_path_component
+
 
 def _check_tool(name):
     if shutil.which(name) is None:
@@ -77,8 +79,11 @@ def rip_cd(device: str, output_dir: Path, format: str, metadata: dict):
                 _write_metadata(output_file, metadata)
 
         if metadata.get("artist") and metadata.get("album"):
-            artist_dir = output_dir / metadata["artist"].strip()
-            album_dir = artist_dir / metadata["album"].strip()
+            album_dir = (
+                output_dir
+                / safe_path_component(metadata["artist"], UNKNOWN_ARTIST)
+                / safe_path_component(metadata["album"], UNKNOWN_ALBUM)
+            )
             album_dir.mkdir(parents=True, exist_ok=True)
             for file in output_dir.glob(f"*.{format}"):
                 file.replace(album_dir / file.name)
