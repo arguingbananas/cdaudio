@@ -5,7 +5,7 @@ from pathlib import Path
 
 from mutagen.easyid3 import EasyID3
 from mutagen.flac import FLAC
-from mutagen.id3 import TALB, TCON, TDRC, TIT2, TPE1, TPE2, TRCK, ID3NoHeaderError
+from mutagen.id3 import TALB, TCON, TDRC, TIT2, TPE1, TPE2, TPOS, TRCK, ID3NoHeaderError
 from mutagen.wave import WAVE
 
 from cd_ripper.paths import UNKNOWN_ALBUM, UNKNOWN_ARTIST, safe_path_component, sanitize_title
@@ -19,6 +19,7 @@ _ID3_FRAMES = {
     "date": TDRC,
     "genre": TCON,
     "tracknumber": TRCK,
+    "discnumber": TPOS,
 }
 
 
@@ -46,6 +47,7 @@ def _track_tags(metadata: dict, number: int, total: int) -> dict[str, str]:
         "date": metadata.get("year") or "",
         "genre": metadata.get("genre") or "",
         "tracknumber": f"{number}/{total}",
+        "discnumber": _disc_label(metadata, "/"),
     }
     return {key: value for key, value in tags.items() if value}
 
@@ -80,16 +82,27 @@ def _track_number(wav_file: Path, fallback: int) -> int:
     return int(match.group(1)) if match else fallback
 
 
-def _output_name(number: int, title: str | None, format: str) -> str:
+def _disc_label(metadata: dict, separator: str) -> str:
+    """ "2/3" (tag) or "2-" (filename prefix) for disc 2 of a 3-disc set; "" for a single disc."""
+    count = metadata.get("disc_count") or 1
+    if count <= 1:
+        return ""
+    number = metadata.get("disc_number") or 1
+    return f"{number}/{count}" if separator == "/" else f"{number}-"
+
+
+def _output_name(number: int, title: str | None, format: str, disc_prefix: str = "") -> str:
     title = sanitize_title(title) if title else ""
-    return f"{number:02d} - {title}.{format}" if title else f"{number:02d}.{format}"
+    stem = f"{disc_prefix}{number:02d}"
+    return f"{stem} - {title}.{format}" if title else f"{stem}.{format}"
 
 
 def rip_cd(device: str, output_dir: Path, format: str, metadata: dict):
     """Rip every audio track on the disc into `output_dir`, tagged from `metadata`.
 
     `metadata` holds album-level "artist", "album", "year" and "genre", and optionally
-    "tracks", a mapping of track number to a `cd_ripper.metadata.Track`. When both an
+    "tracks", a mapping of track number to a `cd_ripper.metadata.Track`, and
+    "disc_number"/"disc_count" for multi-disc sets (files are then named "2-01 - Title"). When both an
     artist and an album are known, files go into `output_dir/Artist/Album/`.
     """
     _check_tool("cdparanoia")
@@ -119,7 +132,9 @@ def rip_cd(device: str, output_dir: Path, format: str, metadata: dict):
         for index, wav_file in enumerate(wav_files, start=1):
             number = _track_number(wav_file, index)
             track = (metadata.get("tracks") or {}).get(number)
-            output_file = target_dir / _output_name(number, track.title if track else None, format)
+            output_file = target_dir / _output_name(
+                number, track.title if track else None, format, _disc_label(metadata, "-")
+            )
 
             if format == "wav":
                 wav_file.replace(output_file)

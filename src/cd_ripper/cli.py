@@ -60,6 +60,8 @@ def rip(drive, output_dir, format, artist, album, year, genre, lookup, release_i
         "genre": genre.strip(),
         "artist_override": bool(artist.strip()),
         "tracks": {t.number: t for t in release.tracks} if release else {},
+        "disc_number": release.disc_number if release else 1,
+        "disc_count": release.disc_count if release else 1,
     }
 
     click.echo(f"Ripping CD from {drive} into {output_path} as {format.upper()}")

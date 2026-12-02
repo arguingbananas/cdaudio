@@ -115,9 +115,11 @@ def test_rip_encodes_and_tags_flac_and_mp3(tmp_path, monkeypatch, format):
     monkeypatch.setattr(ripper.subprocess, "run", run)
     monkeypatch.setattr(ripper, "_check_tool", lambda name: None)
 
-    ripper.rip_cd("/dev/cdrom", tmp_path, format, _metadata(genre="Live"))
+    ripper.rip_cd(
+        "/dev/cdrom", tmp_path, format, _metadata(genre="Live", disc_number=1, disc_count=2)
+    )
 
-    path = tmp_path / "Various Artists" / "Saturday Sessions" / f"02 - WhatEver.{format}"
+    path = tmp_path / "Various Artists" / "Saturday Sessions" / f"1-02 - WhatEver.{format}"
     audio = mutagen.File(path, easy=True)
     assert {key: audio[key][0] for key in audio} == {
         "title": "What/Ever?",
@@ -127,4 +129,17 @@ def test_rip_encodes_and_tags_flac_and_mp3(tmp_path, monkeypatch, format):
         "date": "2007",
         "genre": "Live",
         "tracknumber": "2/3",
+        "discnumber": "1/2",
     } | ({"encoder": audio["encoder"][0]} if "encoder" in audio else {})
+
+
+def test_multi_disc_sets_get_disc_numbers_and_prefixed_names(tmp_path, fake_cdparanoia):
+    ripper.rip_cd("/dev/cdrom", tmp_path, "wav", _metadata(disc_number=2, disc_count=2))
+
+    album_dir = tmp_path / "Various Artists" / "Saturday Sessions"
+    assert sorted(p.name for p in album_dir.iterdir()) == [
+        "2-01 - Grace Kelly.wav",
+        "2-02 - WhatEver.wav",
+        "2-03 - Lost Cause.wav",
+    ]
+    assert _tags(album_dir / "2-01 - Grace Kelly.wav")["TPOS"] == "2/2"

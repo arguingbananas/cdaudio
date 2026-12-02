@@ -61,6 +61,7 @@ def test_rip_uses_the_only_matching_release(rip_env):
     assert (meta["artist"], meta["album"], meta["year"]) == ("Band", "Album", "1993")
     assert meta["tracks"][2].title == "Second"
     assert meta["artist_override"] is False
+    assert (meta["disc_number"], meta["disc_count"]) == (1, 1)
 
 
 def test_rip_asks_which_edition_when_several_match(rip_env):
