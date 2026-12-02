@@ -1,0 +1,130 @@
+import shutil
+import subprocess
+import wave
+from pathlib import Path
+
+import mutagen
+import pytest
+from mutagen.wave import WAVE
+
+from cd_ripper import ripper
+from cd_ripper.metadata import Track
+
+
+def _write_silent_wav(path: Path):
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(44100)
+        w.writeframes(b"\0\0\0\0" * 441)
+
+
+@pytest.fixture
+def fake_cdparanoia(monkeypatch):
+    """Pretend to rip a 3-track disc: write trackNN.cdda.wav files into cdparanoia's cwd."""
+
+    def run(cmd, check, cwd=None):
+        assert cmd[0] == "cdparanoia"
+        for n in (1, 2, 3):
+            _write_silent_wav(Path(cwd) / f"track{n:02d}.cdda.wav")
+
+    monkeypatch.setattr(ripper.subprocess, "run", run)
+    monkeypatch.setattr(ripper, "_check_tool", lambda name: None)
+
+
+def _tags(path: Path) -> dict[str, str]:
+    audio = WAVE(path)
+    return {frame_id: str(frame) for frame_id, frame in audio.tags.items()}
+
+
+def _metadata(**overrides):
+    tracks = {
+        1: Track(1, "Grace Kelly", "MIKA"),
+        2: Track(2, "What/Ever?", "The Feeling"),
+        3: Track(3, "Lost Cause", "Beck"),
+    }
+    base = {
+        "artist": "Various Artists",
+        "album": "Saturday Sessions",
+        "year": "2007",
+        "genre": "",
+        "artist_override": False,
+        "tracks": tracks,
+    }
+    return base | overrides
+
+
+def test_rip_names_tags_and_files_tracks_from_the_release(tmp_path, fake_cdparanoia):
+    ripper.rip_cd("/dev/cdrom", tmp_path, "wav", _metadata())
+
+    album_dir = tmp_path / "Various Artists" / "Saturday Sessions"
+    assert sorted(p.name for p in album_dir.iterdir()) == [
+        "01 - Grace Kelly.wav",
+        "02 - WhatEver.wav",
+        "03 - Lost Cause.wav",
+    ]
+    tags = _tags(album_dir / "01 - Grace Kelly.wav")
+    assert tags == {
+        "TIT2": "Grace Kelly",
+        "TPE1": "MIKA",
+        "TPE2": "Various Artists",
+        "TALB": "Saturday Sessions",
+        "TDRC": "2007",
+        "TRCK": "1/3",
+    }
+    assert not (tmp_path / "_tmp").exists()
+
+
+def test_artist_override_applies_to_every_track(tmp_path, fake_cdparanoia):
+    ripper.rip_cd("/dev/cdrom", tmp_path, "wav", _metadata(artist="DJ Mix", artist_override=True))
+
+    album_dir = tmp_path / "DJ Mix" / "Saturday Sessions"
+    for wav in album_dir.iterdir():
+        assert _tags(wav)["TPE1"] == "DJ Mix"
+
+
+def test_rip_without_release_keeps_numbered_names(tmp_path, fake_cdparanoia):
+    ripper.rip_cd("/dev/cdrom", tmp_path, "wav", {"artist": "", "album": "", "tracks": {}})
+
+    assert sorted(p.name for p in tmp_path.glob("*.wav")) == ["01.wav", "02.wav", "03.wav"]
+    assert _tags(tmp_path / "02.wav") == {"TRCK": "2/3"}
+
+
+def test_rip_only_moves_files_from_this_rip(tmp_path, fake_cdparanoia):
+    earlier = tmp_path / "earlier rip.wav"
+    _write_silent_wav(earlier)
+
+    ripper.rip_cd("/dev/cdrom", tmp_path, "wav", _metadata())
+
+    assert earlier.exists()
+    assert len(list((tmp_path / "Various Artists" / "Saturday Sessions").iterdir())) == 3
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
+@pytest.mark.parametrize("format", ["flac", "mp3"])
+def test_rip_encodes_and_tags_flac_and_mp3(tmp_path, monkeypatch, format):
+    real_run = subprocess.run
+
+    def run(cmd, check, cwd=None):
+        if cmd[0] == "cdparanoia":
+            for n in (1, 2, 3):
+                _write_silent_wav(Path(cwd) / f"track{n:02d}.cdda.wav")
+            return None
+        return real_run([*cmd[:1], "-loglevel", "error", *cmd[1:]], check=check)
+
+    monkeypatch.setattr(ripper.subprocess, "run", run)
+    monkeypatch.setattr(ripper, "_check_tool", lambda name: None)
+
+    ripper.rip_cd("/dev/cdrom", tmp_path, format, _metadata(genre="Live"))
+
+    path = tmp_path / "Various Artists" / "Saturday Sessions" / f"02 - WhatEver.{format}"
+    audio = mutagen.File(path, easy=True)
+    assert {key: audio[key][0] for key in audio} == {
+        "title": "What/Ever?",
+        "artist": "The Feeling",
+        "albumartist": "Various Artists",
+        "album": "Saturday Sessions",
+        "date": "2007",
+        "genre": "Live",
+        "tracknumber": "2/3",
+    } | ({"encoder": audio["encoder"][0]} if "encoder" in audio else {})

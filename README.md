@@ -5,6 +5,7 @@ A Python command-line tool to rip audio CDs and organize tracks into a clean fol
 ## Features
 
 - Rip an audio CD into WAV, FLAC, or MP3 files.
+- Identify the disc on MusicBrainz by its disc ID, then tag and name every track (`01 - Title.flac`) and file it under `Artist/Album/`.
 - Organize ripped tracks into artist/album folders using metadata.
 - Simple CLI interface with `rip` and `organize` commands.
 
@@ -20,20 +21,22 @@ On Debian/Ubuntu you can install common system packages with:
 
 ```bash
 sudo apt update
-sudo apt install -y cdparanoia ffmpeg libchromaprint-tools
+sudo apt install -y cdparanoia ffmpeg libdiscid0 libchromaprint-tools
 ```
 
-`libchromaprint-tools` provides `fpcalc`, which is required for AcoustID fingerprinting. For macOS, install the tools via Homebrew:
+`libdiscid0` is used to read the disc ID for the MusicBrainz lookup in `rip`. `libchromaprint-tools` provides `fpcalc`, which is required for AcoustID fingerprinting. For macOS, install the tools via Homebrew:
 
 ```bash
-brew install cdparanoia ffmpeg chromaprint
+brew install cdparanoia ffmpeg libdiscid chromaprint
 ```
 
 Python extras (for optional features):
 
 ```bash
-python -m pip install musicbrainzngs pyacoustid discid
+python -m pip install -e ".[musicbrainz]"
 ```
+
+This installs `discid` and `musicbrainzngs` for the disc lookup in `rip`, and `pyacoustid` for `organize --auto-release`. Without them, `rip` still works and says why the lookup was skipped.
 
 `--auto-release` uses AcoustID and MusicBrainz; you must supply an AcoustID API key via `--acoustid-key` to enable automatic release matching.
 
@@ -48,16 +51,22 @@ python -m pip install -r requirements.txt
 
 ## Usage
 
-Rip a CD to WAV files:
+Rip a CD to FLAC. The disc is looked up on MusicBrainz first, so tracks are tagged, named and filed as `rips/Artist/Album/01 - Title.flac`:
 
 ```bash
-cdripper rip --output-dir ./rips --format wav
+cdripper rip --output-dir ./rips --format flac
 ```
 
-Rip a CD and organize with metadata:
+If several editions match the disc (for example different countries or reissues), `rip` lists them and asks which one to use; enter `0` to rip without album info. To choose without the prompt, pass the release ID shown in brackets:
 
 ```bash
-cdripper rip --output-dir ./rips --format flac --artist "Artist Name" --album "Album Name"
+cdripper rip --format flac --release-id 68c27a13-97a9-3614-b482-5e6e780bd230
+```
+
+`--artist`, `--album` and `--year` override what the lookup found (`--artist` applies to every track, even on a compilation). Skip the lookup entirely with `--no-lookup`:
+
+```bash
+cdripper rip --output-dir ./rips --format wav --no-lookup --artist "Artist Name" --album "Album Name"
 ```
 
 Organize an existing folder of ripped tracks:

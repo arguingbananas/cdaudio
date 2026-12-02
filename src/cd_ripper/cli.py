@@ -1,7 +1,9 @@
+import sys
 from pathlib import Path
 
 import click
 
+from cd_ripper.metadata import DiscLookupUnavailable, Release, lookup_releases, read_disc
 from cd_ripper.organizer import organize_rips
 from cd_ripper.ripper import rip_cd
 
@@ -25,25 +27,86 @@ def main():
     type=click.Choice(["wav", "flac", "mp3"]),
     help="Output audio format.",
 )
-@click.option("--artist", default="", help="Artist name for metadata organization.")
-@click.option("--album", default="", help="Album name for metadata organization.")
-@click.option("--year", default="", help="Release year for metadata tags.")
+@click.option("--artist", default="", help="Album artist; overrides the disc lookup.")
+@click.option("--album", default="", help="Album name; overrides the disc lookup.")
+@click.option("--year", default="", help="Release year; overrides the disc lookup.")
 @click.option("--genre", default="", help="Genre for metadata tags.")
-def rip(drive, output_dir, format, artist, album, year, genre):
-    """Rip an audio CD and save tracks."""
+@click.option(
+    "--lookup/--no-lookup",
+    default=True,
+    help="Look the disc up on MusicBrainz by its disc ID (default: on).",
+)
+@click.option(
+    "--release-id",
+    default="",
+    help="MusicBrainz release ID to use when several editions match the disc.",
+)
+def rip(drive, output_dir, format, artist, album, year, genre, lookup, release_id):
+    """Rip an audio CD and save tracks.
+
+    By default the disc is identified on MusicBrainz first, so tracks are tagged and
+    named (NN - Title) and filed under Artist/Album. If several editions match you are
+    asked to pick one, or pass --release-id.
+    """
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
 
+    release = _find_release(drive, release_id.strip()) if lookup else None
+
     metadata = {
-        "artist": artist.strip(),
-        "album": album.strip(),
-        "year": year.strip(),
+        "artist": artist.strip() or (release.artist if release else ""),
+        "album": album.strip() or (release.title if release else ""),
+        "year": year.strip() or (release.year if release else ""),
         "genre": genre.strip(),
+        "artist_override": bool(artist.strip()),
+        "tracks": {t.number: t for t in release.tracks} if release else {},
     }
 
     click.echo(f"Ripping CD from {drive} into {output_path} as {format.upper()}")
     rip_cd(drive, output_path, format, metadata)
     click.echo("Rip completed.")
+
+
+def _is_interactive() -> bool:
+    return sys.stdin.isatty()
+
+
+def _find_release(drive: str, release_id: str) -> Release | None:
+    """Identify the disc and pick a MusicBrainz release, or None to rip without one."""
+    try:
+        disc = read_disc(drive)
+        releases = lookup_releases(disc)
+    except DiscLookupUnavailable as exc:
+        click.echo(f"Disc lookup skipped: {exc}", err=True)
+        return None
+
+    if not releases:
+        click.echo(f"No MusicBrainz match for disc {disc.id}; ripping without album info.")
+        return None
+
+    if release_id:
+        for release in releases:
+            if release.id == release_id:
+                return release
+        known = ", ".join(r.id for r in releases)
+        raise click.BadParameter(
+            f"{release_id} is not one of the releases for this disc: {known}",
+            param_hint="--release-id",
+        )
+
+    if len(releases) == 1:
+        click.echo(f"Found: {releases[0].describe()}")
+        return releases[0]
+
+    click.echo(f"{len(releases)} MusicBrainz releases match this disc:")
+    for number, release in enumerate(releases, start=1):
+        click.echo(f"  {number}. {release.describe()}  [{release.id}]")
+    if not _is_interactive():
+        click.echo("Not running interactively; using 1. Pass --release-id to choose.")
+        return releases[0]
+    click.echo("  0. None of these (rip without album info)")
+    choice = click.prompt("Which one?", type=click.IntRange(0, len(releases)), default=1)
+    return releases[choice - 1] if choice else None
 
 
 @main.command()
