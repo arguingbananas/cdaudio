@@ -1,6 +1,3 @@
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 import click
@@ -16,8 +13,18 @@ def main():
 
 @main.command()
 @click.option("--drive", default="/dev/cdrom", help="CD-ROM device path.")
-@click.option("--output-dir", default="./rips", type=click.Path(file_okay=False, writable=True), help="Directory to save ripped tracks.")
-@click.option("--format", default="wav", type=click.Choice(["wav", "flac", "mp3"]), help="Output audio format.")
+@click.option(
+    "--output-dir",
+    default="./rips",
+    type=click.Path(file_okay=False, writable=True),
+    help="Directory to save ripped tracks.",
+)
+@click.option(
+    "--format",
+    default="wav",
+    type=click.Choice(["wav", "flac", "mp3"]),
+    help="Output audio format.",
+)
 @click.option("--artist", default="", help="Artist name for metadata organization.")
 @click.option("--album", default="", help="Album name for metadata organization.")
 @click.option("--year", default="", help="Release year for metadata tags.")
@@ -41,8 +48,17 @@ def rip(drive, output_dir, format, artist, album, year, genre):
 
 @main.command()
 @click.argument("source-dir", type=click.Path(exists=True, file_okay=False, readable=True))
-@click.option("--auto-release", is_flag=True, default=False, help="Automatically match a MusicBrainz release via AcoustID and apply album metadata.")
-@click.option("--acoustid-key", default="", help="AcoustID API key to use for fingerprint lookups (required with --auto-release).")
+@click.option(
+    "--auto-release",
+    is_flag=True,
+    default=False,
+    help="Automatically match a MusicBrainz release via AcoustID and apply album metadata.",
+)
+@click.option(
+    "--acoustid-key",
+    default="",
+    help="AcoustID API key to use for fingerprint lookups (required with --auto-release).",
+)
 def organize(source_dir, auto_release, acoustid_key):
     """Organize ripped audio files into artist/album folders.
 

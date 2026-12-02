@@ -1,7 +1,6 @@
 import re
 import shutil
 from pathlib import Path
-from typing import Optional
 
 from mutagen import File
 
@@ -13,7 +12,7 @@ except Exception:
     musicbrainzngs = None
 
 
-def _normalize_track_number(track_number: Optional[str]) -> Optional[str]:
+def _normalize_track_number(track_number: str | None) -> str | None:
     if not track_number:
         return None
 
@@ -32,7 +31,7 @@ def _sanitize_title(title: str) -> str:
     return title
 
 
-def _build_target_filename(title: Optional[str], track_number: Optional[str], original_name: str) -> str:
+def _build_target_filename(title: str | None, track_number: str | None, original_name: str) -> str:
     ext = Path(original_name).suffix
     if title:
         title = _sanitize_title(title)
@@ -44,7 +43,7 @@ def _build_target_filename(title: Optional[str], track_number: Optional[str], or
     return original_name
 
 
-def organize_rips(source_dir: Path, auto_release: bool = False, acoustid_key: Optional[str] = None):
+def organize_rips(source_dir: Path, auto_release: bool = False, acoustid_key: str | None = None):
     """Organize audio files under `source_dir` into `organized/Artist/Album`.
 
     If `auto_release` is True and `acoustid_key` is provided, attempt to
@@ -56,7 +55,11 @@ def organize_rips(source_dir: Path, auto_release: bool = False, acoustid_key: Op
     destination_root = source_dir / "organized"
     destination_root.mkdir(exist_ok=True)
 
-    files = [p for p in sorted(source_dir.iterdir()) if p.is_file() and p.suffix.lower() in audio_extensions]
+    files = [
+        p
+        for p in sorted(source_dir.iterdir())
+        if p.is_file() and p.suffix.lower() in audio_extensions
+    ]
 
     if auto_release and acoustid_key and acoustid and musicbrainzngs:
         musicbrainzngs.set_useragent("cd_ripper", "0.1", "noreply@example.com")
@@ -100,44 +103,46 @@ def organize_rips(source_dir: Path, auto_release: bool = False, acoustid_key: Op
             # choose release with most matching recordings
             best_release = max(release_counts.items(), key=lambda x: x[1])[0]
             try:
-                rel = musicbrainzngs.get_release_by_id(best_release, includes=["artists", "labels", "recordings", "media"])['release']
-                album_title = rel.get('title')
-                release_date = rel.get('date') or ''
-                artist_credit = rel.get('artist-credit') or []
+                rel = musicbrainzngs.get_release_by_id(
+                    best_release, includes=["artists", "labels", "recordings", "media"]
+                )["release"]
+                album_title = rel.get("title")
+                release_date = rel.get("date") or ""
+                artist_credit = rel.get("artist-credit") or []
                 artists = []
                 for a in artist_credit:
                     if isinstance(a, dict):
-                        name = a.get('name') or (a.get('artist') or {}).get('name')
+                        name = a.get("name") or (a.get("artist") or {}).get("name")
                         if name:
                             artists.append(name)
                     elif isinstance(a, str):
                         artists.append(a)
-                album_artist = ', '.join(artists) if artists else 'Various Artists'
+                album_artist = ", ".join(artists) if artists else "Various Artists"
 
                 # map recording id -> (title, track_no)
                 track_map = {}
-                media = rel.get('medium-list') or rel.get('media') or []
+                media = rel.get("medium-list") or rel.get("media") or []
                 for med in media:
-                    tracks = med.get('track-list') or []
+                    tracks = med.get("track-list") or []
                     for t in tracks:
-                        rec = t.get('recording') or {}
-                        rid = rec.get('id')
-                        title = t.get('title') or rec.get('title')
-                        pos = t.get('position') or t.get('number') or ''
-                        pos_str = str(pos) if pos is not None else ''
+                        rec = t.get("recording") or {}
+                        rid = rec.get("id")
+                        title = t.get("title") or rec.get("title")
+                        pos = t.get("position") or t.get("number") or ""
+                        pos_str = str(pos) if pos is not None else ""
                         if rid:
-                            track_map[rid] = (title or '', pos_str)
+                            track_map[rid] = (title or "", pos_str)
 
                 # apply tags and move files
+                from mutagen.id3 import TALB, TDRC, TIT2, TPE1, TRCK
                 from mutagen.wave import WAVE
-                from mutagen.id3 import TIT2, TPE1, TALB, TRCK, TDRC
 
                 for f, recid in file_recs.items():
                     title, track_no = track_map.get(recid, (None, None))
                     normalized_track = _normalize_track_number(track_no)
                     suffix = f.suffix.lower()
                     try:
-                        if suffix == '.wav':
+                        if suffix == ".wav":
                             audio = WAVE(str(f))
                             if audio.tags is None:
                                 audio.add_tags()
@@ -156,20 +161,20 @@ def organize_rips(source_dir: Path, auto_release: bool = False, acoustid_key: Op
                                 continue
                             tags = audio.tags or {}
                             if title:
-                                tags['title'] = title
-                            tags['artist'] = album_artist
-                            tags['album'] = album_title
+                                tags["title"] = title
+                            tags["artist"] = album_artist
+                            tags["album"] = album_title
                             if release_date:
-                                tags['date'] = release_date
+                                tags["date"] = release_date
                             if track_no:
-                                tags['tracknumber'] = str(track_no)
+                                tags["tracknumber"] = str(track_no)
                             audio.save()
                     except Exception:
                         # don't fail entire run on tag errors
                         pass
 
-                    safe_artist = album_artist.replace('/','-')
-                    safe_album = album_title.replace('/','-')
+                    safe_artist = album_artist.replace("/", "-")
+                    safe_album = album_title.replace("/", "-")
                     target_dir = destination_root / safe_artist / safe_album
                     target_dir.mkdir(parents=True, exist_ok=True)
                     target_name = _build_target_filename(title, normalized_track, f.name)
