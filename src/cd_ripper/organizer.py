@@ -4,6 +4,8 @@ from pathlib import Path
 
 from mutagen import File
 
+from cd_ripper.paths import UNKNOWN_ALBUM, UNKNOWN_ARTIST, safe_path_component
+
 try:
     import acoustid
     import musicbrainzngs
@@ -173,9 +175,11 @@ def organize_rips(source_dir: Path, auto_release: bool = False, acoustid_key: st
                         # don't fail entire run on tag errors
                         pass
 
-                    safe_artist = album_artist.replace("/", "-")
-                    safe_album = album_title.replace("/", "-")
-                    target_dir = destination_root / safe_artist / safe_album
+                    target_dir = (
+                        destination_root
+                        / safe_path_component(album_artist, UNKNOWN_ARTIST)
+                        / safe_path_component(album_title, UNKNOWN_ALBUM)
+                    )
                     target_dir.mkdir(parents=True, exist_ok=True)
                     target_name = _build_target_filename(title, normalized_track, f.name)
                     try:
@@ -196,14 +200,17 @@ def organize_rips(source_dir: Path, auto_release: bool = False, acoustid_key: st
             if audio is None:
                 continue
 
-            artist = audio.get("artist", ["Unknown Artist"])[0]
-            album = audio.get("album", ["Unknown Album"])[0]
+            artist = audio.get("artist", [None])[0]
+            album = audio.get("album", [None])[0]
             title = audio.get("title", [None])[0]
             track_no = audio.get("tracknumber", [None])[0]
             normalized_track = _normalize_track_number(track_no)
 
-            artist_dir = destination_root / artist.strip()
-            album_dir = artist_dir / album.strip()
+            album_dir = (
+                destination_root
+                / safe_path_component(artist, UNKNOWN_ARTIST)
+                / safe_path_component(album, UNKNOWN_ALBUM)
+            )
             album_dir.mkdir(parents=True, exist_ok=True)
 
             target_name = _build_target_filename(title, normalized_track, file_path.name)
