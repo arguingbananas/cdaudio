@@ -34,6 +34,8 @@ jobs:
       - name: Install project with all runtime extras into an isolated env
         run: |
           python -m venv /tmp/app
+          # The venv's bundled pip lags behind and is itself scanned below; upgrade it first.
+          /tmp/app/bin/python -m pip install --upgrade pip
           /tmp/app/bin/pip install ".[musicbrainz]"
       - name: Audit installed runtime dependencies
         run: pip-audit --path "$(/tmp/app/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
@@ -41,9 +43,6 @@ jobs:
   dependency-review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    # Requires the dependency graph (Settings > Security > Code security). Remove this and
-    # add the check to the ruleset once it is enabled.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/dependency-review-action@v4
