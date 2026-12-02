@@ -7,7 +7,7 @@ name = "cd-ripper"
 version = "0.1.0"
 description = "A CLI tool to rip audio CDs and organize tracks into folders."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
     "click>=8.0",

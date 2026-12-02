@@ -10,7 +10,7 @@ A Python command-line tool to rip audio CDs and organize tracks into a clean fol
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.11+
 - `cdparanoia` installed on Linux for ripping audio CDs
 - Optional: `ffmpeg` for MP3/FLAC encoding
 
