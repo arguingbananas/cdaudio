@@ -5,6 +5,7 @@ from pathlib import Path
 from mutagen import File
 
 from cd_ripper.paths import UNKNOWN_ALBUM, UNKNOWN_ARTIST, safe_path_component
+from cd_ripper.paths import sanitize_title as _sanitize_title
 
 try:
     import acoustid
@@ -24,13 +25,6 @@ def _normalize_track_number(track_number: str | None) -> str | None:
         return None
 
     return match.group(1).zfill(2)
-
-
-def _sanitize_title(title: str) -> str:
-    title = title.strip()
-    title = re.sub(r"[\\/*:?\"<>|]+", "", title)
-    title = re.sub(r"\s+", " ", title)
-    return title
 
 
 def _build_target_filename(title: str | None, track_number: str | None, original_name: str) -> str:
