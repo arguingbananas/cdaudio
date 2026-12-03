@@ -15,6 +15,8 @@ ruff format --check .
 pytest
 ```
 
+CI also lints the workflow files with [actionlint](https://github.com/rhysd/actionlint) (the version and checksum are pinned in `.github/workflows/ci.yml`). To run it locally, download the same release and run `actionlint` from the repository root.
+
 Tests must not call MusicBrainz, AcoustID or any other live service, and must clean up after themselves (use `tmp_path`). Use the saved responses in `tests/fixtures/`, or fakes.
 
 ## Commits and pull requests
