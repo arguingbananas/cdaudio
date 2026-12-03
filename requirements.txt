@@ -1,3 +1,0 @@
-click>=8.0
-mutagen>=1.46
-pytest>=7.0

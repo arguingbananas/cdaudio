@@ -36,6 +36,13 @@ def _track_tags(metadata: dict, number: int, total: int) -> dict[str, str]:
     return {key: value for key, value in tags.items() if value}
 
 
+def _encoder_args(format: str, mp3_quality: int) -> list[str]:
+    """LAME variable bitrate for MP3: 0 is best (~245 kbps), 2 is ~190 kbps, 9 is smallest."""
+    if format == "mp3":
+        return ["-codec:a", "libmp3lame", "-q:a", str(mp3_quality)]
+    return []
+
+
 def _track_number(wav_file: Path, fallback: int) -> int:
     """cdparanoia names its output trackNN.cdda.wav after the CD's own track numbers."""
     match = re.search(r"track(\d+)", wav_file.name)
@@ -57,7 +64,16 @@ def _output_name(number: int, title: str | None, format: str, disc_prefix: str =
     return f"{stem} - {title}.{format}" if title else f"{stem}.{format}"
 
 
-def rip_cd(device: str, output_dir: Path, format: str, metadata: dict):
+DEFAULT_MP3_QUALITY = 2
+
+
+def rip_cd(
+    device: str,
+    output_dir: Path,
+    format: str,
+    metadata: dict,
+    mp3_quality: int = DEFAULT_MP3_QUALITY,
+):
     """Rip every audio track on the disc into `output_dir`, tagged from `metadata`.
 
     `metadata` holds album-level "artist", "album", "year" and "genre", and optionally
@@ -100,7 +116,8 @@ def rip_cd(device: str, output_dir: Path, format: str, metadata: dict):
                 wav_file.replace(output_file)
             else:
                 subprocess.run(
-                    ["ffmpeg", "-y", "-i", str(wav_file), str(output_file)],
+                    ["ffmpeg", "-y", "-i", str(wav_file), *_encoder_args(format, mp3_quality)]
+                    + [str(output_file)],
                     check=True,
                 )
                 wav_file.unlink()
