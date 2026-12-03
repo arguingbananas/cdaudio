@@ -1,6 +1,9 @@
+import pytest
 from click.testing import CliRunner
 
+from cd_ripper import cli
 from cd_ripper.cli import main
+from cd_ripper.metadata import Disc, DiscLookupUnavailable, Release, Track
 
 
 def test_cli_help():
@@ -8,3 +11,141 @@ def test_cli_help():
     result = runner.invoke(main, ["--help"])
     assert result.exit_code == 0
     assert "CD Ripper CLI." in result.output
+
+
+def _release(release_id, country, artist="Band"):
+    return Release(
+        id=release_id,
+        title="Album",
+        artist=artist,
+        date="1993",
+        country=country,
+        disc_number=1,
+        disc_count=1,
+        tracks=(Track(1, "First", artist), Track(2, "Second", "Guest")),
+    )
+
+
+@pytest.fixture
+def rip_env(monkeypatch, tmp_path):
+    """Stub the drive, MusicBrainz and the ripper; return what rip_cd was called with."""
+    state = {"releases": [], "lookup_error": None, "interactive": False, "ripped": None}
+
+    def lookup(disc):
+        if state["lookup_error"]:
+            raise state["lookup_error"]
+        return state["releases"]
+
+    def rip_cd(drive, output_dir, format, metadata):
+        state["ripped"] = metadata
+
+    monkeypatch.setattr(cli, "read_disc", lambda drive: Disc("disc-id-", "toc", 2))
+    monkeypatch.setattr(cli, "lookup_releases", lookup)
+    monkeypatch.setattr(cli, "rip_cd", rip_cd)
+    monkeypatch.setattr(cli, "_is_interactive", lambda: state["interactive"])
+    state["args"] = ["rip", "--output-dir", str(tmp_path)]
+    return state
+
+
+def _rip(state, *extra, input=None):
+    return CliRunner().invoke(main, state["args"] + list(extra), input=input)
+
+
+def test_rip_uses_the_only_matching_release(rip_env):
+    rip_env["releases"] = [_release("r1", "GB")]
+    result = _rip(rip_env)
+
+    assert result.exit_code == 0, result.output
+    assert "Found: Band - Album (1993, GB), 2 tracks" in result.output
+    meta = rip_env["ripped"]
+    assert (meta["artist"], meta["album"], meta["year"]) == ("Band", "Album", "1993")
+    assert meta["tracks"][2].title == "Second"
+    assert meta["artist_override"] is False
+    assert (meta["disc_number"], meta["disc_count"]) == (1, 1)
+
+
+def test_rip_asks_which_edition_when_several_match(rip_env):
+    rip_env["releases"] = [
+        _release("r1", "CA", artist="One"),
+        _release("r2", "GB", artist="Two"),
+        _release("r3", "US", artist="Three"),
+    ]
+    rip_env["interactive"] = True
+    result = _rip(rip_env, input="3\n")
+
+    assert result.exit_code == 0, result.output
+    assert "3 MusicBrainz releases match this disc" in result.output
+    assert "3. Three - Album (1993, US), 2 tracks  [r3]" in result.output
+    assert "0. None of these" in result.output
+    assert rip_env["ripped"]["artist"] == "Three"
+
+
+def test_rip_choosing_none_rips_without_album_info(rip_env):
+    rip_env["releases"] = [_release("r1", "CA"), _release("r2", "GB")]
+    rip_env["interactive"] = True
+    result = _rip(rip_env, input="0\n")
+
+    assert result.exit_code == 0, result.output
+    assert rip_env["ripped"]["album"] == ""
+    assert rip_env["ripped"]["tracks"] == {}
+
+
+def test_rip_uses_first_edition_when_not_interactive(rip_env):
+    rip_env["releases"] = [_release("r1", "CA", artist="First"), _release("r2", "GB")]
+    result = _rip(rip_env)
+
+    assert result.exit_code == 0, result.output
+    assert "using 1. Pass --release-id to choose" in result.output
+    assert rip_env["ripped"]["artist"] == "First"
+
+
+def test_rip_release_id_selects_an_edition(rip_env):
+    rip_env["releases"] = [_release("r1", "CA"), _release("r2", "GB", artist="Second")]
+    result = _rip(rip_env, "--release-id", "r2")
+
+    assert result.exit_code == 0, result.output
+    assert rip_env["ripped"]["artist"] == "Second"
+
+
+def test_rip_rejects_unknown_release_id(rip_env):
+    rip_env["releases"] = [_release("r1", "CA")]
+    result = _rip(rip_env, "--release-id", "nope")
+
+    assert result.exit_code == 2
+    assert "nope is not one of the releases for this disc: r1" in result.output
+    assert rip_env["ripped"] is None
+
+
+def test_rip_flags_override_the_lookup(rip_env):
+    rip_env["releases"] = [_release("r1", "GB")]
+    result = _rip(rip_env, "--artist", "Me", "--album", "Mine", "--year", "2024")
+
+    assert result.exit_code == 0, result.output
+    meta = rip_env["ripped"]
+    assert (meta["artist"], meta["album"], meta["year"]) == ("Me", "Mine", "2024")
+    assert meta["artist_override"] is True
+    assert meta["tracks"][1].title == "First"
+
+
+def test_rip_continues_when_lookup_is_unavailable(rip_env):
+    rip_env["lookup_error"] = DiscLookupUnavailable("needs libdiscid")
+    result = _rip(rip_env, "--artist", "Band", "--album", "Album")
+
+    assert result.exit_code == 0, result.output
+    assert "Disc lookup skipped: needs libdiscid" in result.output
+    assert rip_env["ripped"]["album"] == "Album"
+
+
+def test_rip_reports_no_match(rip_env):
+    result = _rip(rip_env)
+
+    assert result.exit_code == 0, result.output
+    assert "No MusicBrainz match for disc disc-id-" in result.output
+
+
+def test_no_lookup_skips_musicbrainz(rip_env, monkeypatch):
+    monkeypatch.setattr(cli, "read_disc", lambda drive: pytest.fail("should not read disc"))
+    result = _rip(rip_env, "--no-lookup")
+
+    assert result.exit_code == 0, result.output
+    assert rip_env["ripped"]["tracks"] == {}

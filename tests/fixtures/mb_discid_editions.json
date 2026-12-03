@@ -1,0 +1,317 @@
+{
+ "disc": {
+  "id": "xp5tz6rE4OHrBafj0bLfDRMGK48-",
+  "release-list": [
+   {
+    "id": "6bed9eb1-c7ff-4ddb-ac5d-171e6b335263",
+    "title": "Tales of Ephidrina",
+    "date": "1993",
+    "country": "CA",
+    "artist-credit-phrase": "Amorphous Androgynous",
+    "medium-count": 1,
+    "medium-list": [
+     {
+      "position": "1",
+      "format": "CD",
+      "disc-list": [
+       {
+        "id": "5sQ7UZcKjJaCH43UKtt_61W7avw-"
+       },
+       {
+        "id": "DNlrvGROpc28aJtprTzehV.XE7o-"
+       },
+       {
+        "id": "eXuIBrzsHYjtlF_OQgrFxUCg0NA-"
+       },
+       {
+        "id": "xp5tz6rE4OHrBafj0bLfDRMGK48-"
+       }
+      ],
+      "track-count": 8,
+      "track-list": [
+       {
+        "position": "1",
+        "number": "1",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Liquid Insects",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "2",
+        "number": "2",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Swab",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "3",
+        "number": "3",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Mountain Goat",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "4",
+        "number": "4",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "In Mind",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "5",
+        "number": "5",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Ephidrena",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "6",
+        "number": "6",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Auto Pimp",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "7",
+        "number": "7",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Fat Cat",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "8",
+        "number": "8",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Pod Room",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "68c27a13-97a9-3614-b482-5e6e780bd230",
+    "title": "Tales of Ephidrina",
+    "date": "1993-07-05",
+    "country": "GB",
+    "artist-credit-phrase": "Amorphous Androgynous",
+    "medium-count": 1,
+    "medium-list": [
+     {
+      "position": "1",
+      "format": "CD",
+      "disc-list": [
+       {
+        "id": "5sQ7UZcKjJaCH43UKtt_61W7avw-"
+       },
+       {
+        "id": "DNlrvGROpc28aJtprTzehV.XE7o-"
+       },
+       {
+        "id": "eXuIBrzsHYjtlF_OQgrFxUCg0NA-"
+       },
+       {
+        "id": "xp5tz6rE4OHrBafj0bLfDRMGK48-"
+       }
+      ],
+      "track-count": 8,
+      "track-list": [
+       {
+        "position": "1",
+        "number": "1",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Liquid Insects",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "2",
+        "number": "2",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Swab",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "3",
+        "number": "3",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Mountain Goat",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "4",
+        "number": "4",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "In Mind",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "5",
+        "number": "5",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Ephidrena",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "6",
+        "number": "6",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Auto Pimp",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "7",
+        "number": "7",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Fat Cat",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "8",
+        "number": "8",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Pod Room",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "aad0161e-83f7-3468-9816-26528ca3898d",
+    "title": "Tales of Ephidrina",
+    "date": "1993-07-30",
+    "country": "US",
+    "artist-credit-phrase": "Amorphous Androgynous",
+    "medium-count": 1,
+    "medium-list": [
+     {
+      "position": "1",
+      "format": "CD",
+      "disc-list": [
+       {
+        "id": "5sQ7UZcKjJaCH43UKtt_61W7avw-"
+       },
+       {
+        "id": "DNlrvGROpc28aJtprTzehV.XE7o-"
+       },
+       {
+        "id": "eXuIBrzsHYjtlF_OQgrFxUCg0NA-"
+       },
+       {
+        "id": "xp5tz6rE4OHrBafj0bLfDRMGK48-"
+       }
+      ],
+      "track-count": 8,
+      "track-list": [
+       {
+        "position": "1",
+        "number": "1",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Liquid Insects",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "2",
+        "number": "2",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Swab",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "3",
+        "number": "3",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Mountain Goat",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "4",
+        "number": "4",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "In Mind",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "5",
+        "number": "5",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Ephidrena",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "6",
+        "number": "6",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Auto Pimp",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "7",
+        "number": "7",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Fat Cat",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       },
+       {
+        "position": "8",
+        "number": "8",
+        "artist-credit-phrase": "Amorphous Androgynous",
+        "recording": {
+         "title": "Pod Room",
+         "artist-credit-phrase": "Amorphous Androgynous"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "release-count": 3
+ }
+}
