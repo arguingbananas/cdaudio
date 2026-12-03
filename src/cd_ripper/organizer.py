@@ -1,3 +1,4 @@
+import contextlib
 import re
 import shutil
 from collections import Counter
@@ -5,13 +6,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from mutagen import File, MutagenError
+from mutagen import MutagenError
 
 from cd_ripper import __version__
 from cd_ripper.metadata import MUSICBRAINZ_APP, MUSICBRAINZ_CONTACT
 from cd_ripper.paths import UNKNOWN_ALBUM, UNKNOWN_ARTIST, safe_path_component
 from cd_ripper.paths import sanitize_title as _sanitize_title
-from cd_ripper.tags import write_tags
+from cd_ripper.tags import read_tags, write_tags
 
 try:
     import acoustid
@@ -56,7 +57,7 @@ class OrganizeReport:
 
     def skip(self, path: Path, reason: str):
         self.skipped.append((path, reason))
-        self.log(f"  skipped {path.name}: {reason}")
+        self.log(f"  skipped {self._show(path)}: {reason}")
 
     def move(self, source: Path, destination: Path):
         """Move `source` to `destination`, never replacing an existing file."""
@@ -70,7 +71,7 @@ class OrganizeReport:
             self.skip(source, f"could not move it: {exc}")
             return
         self.moved.append((source, destination))
-        self.log(f"  {source.name} -> {self._show(destination)}")
+        self.log(f"  {self._show(source)} -> {self._show(destination)}")
 
     def _show(self, path: Path) -> str:
         try:
@@ -91,8 +92,20 @@ def _normalize_track_number(track_number: str | None) -> str | None:
     return match.group(1).zfill(2)
 
 
-def _build_target_filename(title: str | None, track_number: str | None, original_name: str) -> str:
+def _disc_prefix(disc_number: str | None) -> str:
+    """ "2-" for a "2/3" disc number, so both discs of a set can share an album folder."""
+    match = re.match(r"^\s*(\d+)\s*/\s*(\d+)", disc_number or "")
+    if not match or int(match.group(2)) <= 1:
+        return ""
+    return f"{int(match.group(1))}-"
+
+
+def _build_target_filename(
+    title: str | None, track_number: str | None, original_name: str, disc_prefix: str = ""
+) -> str:
     ext = Path(original_name).suffix
+    if track_number:
+        track_number = f"{disc_prefix}{track_number}"
     if title:
         title = _sanitize_title(title)
         if track_number:
@@ -109,7 +122,10 @@ def organize_rips(
     acoustid_key: str | None = None,
     log: Callable[[str], None] = lambda message: None,
 ) -> OrganizeReport:
-    """Organize audio files under `source_dir` into `organized/Artist/Album`.
+    """Organize audio files anywhere under `source_dir` into `organized/Artist/Album`.
+
+    Subfolders are searched too (except `organized/` itself), and folders left empty by
+    the moves are removed.
 
     With `auto_release`, tracks are fingerprinted with AcoustID, the MusicBrainz release
     most of them belong to is chosen, and the tracks on it are tagged and filed from it.
@@ -130,8 +146,10 @@ def organize_rips(
     destination_root = source_dir / "organized"
     files = [
         p
-        for p in sorted(source_dir.iterdir())
-        if p.is_file() and p.suffix.lower() in AUDIO_EXTENSIONS
+        for p in sorted(source_dir.rglob("*"))
+        if p.is_file()
+        and p.suffix.lower() in AUDIO_EXTENSIONS
+        and destination_root not in p.parents
     ]
     if not files:
         log(f"No audio files found in {source_dir}.")
@@ -146,30 +164,44 @@ def organize_rips(
         log(f"Filing {len(remaining)} other file(s) by their existing tags:")
     for file_path in remaining:
         _organize_by_tags(file_path, destination_root, report)
+    _remove_emptied_folders(report, source_dir)
     return report
+
+
+def _remove_emptied_folders(report: OrganizeReport, source_dir: Path):
+    """Remove folders under `source_dir` that are empty now their files were moved out."""
+    folders = {
+        parent
+        for source, _ in report.moved
+        for parent in source.parents
+        if source_dir in parent.parents
+    }
+    for folder in sorted(folders, key=lambda p: len(p.parts), reverse=True):
+        with contextlib.suppress(OSError):  # rmdir only succeeds on an empty folder
+            folder.rmdir()
 
 
 def _organize_by_tags(file_path: Path, destination_root: Path, report: OrganizeReport):
     try:
-        audio = File(file_path, easy=True)
+        tags = read_tags(file_path)
     except MutagenError as exc:
         report.skip(file_path, f"could not read its tags: {exc}")
         return
-    if audio is None:
+    if tags is None:
         report.skip(file_path, "not a recognised audio file")
         return
 
-    artist = audio.get("artist", [None])[0]
-    album = audio.get("album", [None])[0]
-    title = audio.get("title", [None])[0]
-    track_no = audio.get("tracknumber", [None])[0]
-
     album_dir = (
         destination_root
-        / safe_path_component(artist, UNKNOWN_ARTIST)
-        / safe_path_component(album, UNKNOWN_ALBUM)
+        / safe_path_component(tags.get("albumartist") or tags.get("artist"), UNKNOWN_ARTIST)
+        / safe_path_component(tags.get("album"), UNKNOWN_ALBUM)
     )
-    target_name = _build_target_filename(title, _normalize_track_number(track_no), file_path.name)
+    target_name = _build_target_filename(
+        tags.get("title"),
+        _normalize_track_number(tags.get("tracknumber")),
+        file_path.name,
+        _disc_prefix(tags.get("discnumber")),
+    )
     report.move(file_path, album_dir / target_name)
 
 
