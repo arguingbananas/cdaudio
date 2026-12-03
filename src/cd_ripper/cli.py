@@ -4,7 +4,7 @@ from pathlib import Path
 import click
 
 from cd_ripper.metadata import DiscLookupUnavailable, Release, lookup_releases, read_disc
-from cd_ripper.organizer import organize_rips
+from cd_ripper.organizer import OrganizeError, organize_rips
 from cd_ripper.ripper import rip_cd
 
 
@@ -129,9 +129,24 @@ def organize(source_dir, auto_release, acoustid_key):
 
     Use `--auto-release` with `--acoustid-key` to automatically match a
     MusicBrainz release and apply album-level metadata before organizing.
+
+    Existing files are never replaced. Every move and skip is reported, and the
+    exit code is 1 if any file was skipped.
     """
     key = acoustid_key.strip() or None
-    organize_rips(Path(source_dir), auto_release=auto_release, acoustid_key=key)
+    try:
+        report = organize_rips(
+            Path(source_dir), auto_release=auto_release, acoustid_key=key, log=click.echo
+        )
+    except OrganizeError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    click.echo(report.summary())
+    if not report.ok:
+        click.echo("Skipped files were left where they were:", err=True)
+        for path, reason in report.skipped:
+            click.echo(f"  {path.name}: {reason}", err=True)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

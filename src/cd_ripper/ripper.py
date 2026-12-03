@@ -3,24 +3,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from mutagen.easyid3 import EasyID3
-from mutagen.flac import FLAC
-from mutagen.id3 import TALB, TCON, TDRC, TIT2, TPE1, TPE2, TPOS, TRCK, ID3NoHeaderError
-from mutagen.wave import WAVE
-
 from cd_ripper.paths import UNKNOWN_ALBUM, UNKNOWN_ARTIST, safe_path_component, sanitize_title
-
-# Easy tag names (as used by EasyID3 and FLAC) mapped to the ID3 frames WAV files carry.
-_ID3_FRAMES = {
-    "title": TIT2,
-    "artist": TPE1,
-    "albumartist": TPE2,
-    "album": TALB,
-    "date": TDRC,
-    "genre": TCON,
-    "tracknumber": TRCK,
-    "discnumber": TPOS,
-}
+from cd_ripper.tags import write_tags
 
 
 def _check_tool(name):
@@ -50,30 +34,6 @@ def _track_tags(metadata: dict, number: int, total: int) -> dict[str, str]:
         "discnumber": _disc_label(metadata, "/"),
     }
     return {key: value for key, value in tags.items() if value}
-
-
-def _write_tags(file_path: Path, tags: dict[str, str]):
-    suffix = file_path.suffix.lower()
-    if suffix == ".flac":
-        audio = FLAC(file_path)
-        for key, value in tags.items():
-            audio[key] = value
-        audio.save()
-    elif suffix == ".mp3":
-        try:
-            audio = EasyID3(file_path)
-        except ID3NoHeaderError:
-            audio = EasyID3()
-        for key, value in tags.items():
-            audio[key] = value
-        audio.save(file_path)
-    elif suffix == ".wav":
-        audio = WAVE(file_path)
-        if audio.tags is None:
-            audio.add_tags()
-        for key, value in tags.items():
-            audio.tags.add(_ID3_FRAMES[key](encoding=3, text=value))
-        audio.save()
 
 
 def _track_number(wav_file: Path, fallback: int) -> int:
@@ -145,7 +105,7 @@ def rip_cd(device: str, output_dir: Path, format: str, metadata: dict):
                 )
                 wav_file.unlink()
 
-            _write_tags(output_file, _track_tags(metadata, number, total))
+            write_tags(output_file, _track_tags(metadata, number, total))
     finally:
         if temp_dir.exists():
             for item in temp_dir.iterdir():
