@@ -22,6 +22,7 @@ folders (optionally matching them with AcoustID fingerprints).
     ruff check .
     ruff format --check .      # ruff format . to fix
     pip-audit -r requirements.txt
+    actionlint                 # workflow lint; CI pins the version in ci.yml
     cdripper --help
 
 ## Rules
