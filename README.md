@@ -75,7 +75,7 @@ Organize an existing folder of ripped tracks:
 cdripper organize ./rips
 ```
 
-`organize` prints where each file went, or why it was skipped, and ends with a summary. It never replaces an existing file: if the destination already exists, the file stays where it is and is reported. The exit code is 1 if any file was skipped.
+`organize` searches subfolders too (everything except `organized/` itself), files tracks by their tags (album artist, album, track and disc number; WAV, FLAC and MP3 alike) and removes folders it empties. It prints where each file went, or why it was skipped, and ends with a summary. It never replaces an existing file: if the destination already exists, the file stays where it is and is reported. The exit code is 1 if any file was skipped.
 
 Auto-match a MusicBrainz release using AcoustID and apply album metadata:
 
