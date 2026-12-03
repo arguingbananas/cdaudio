@@ -5,7 +5,7 @@ import click
 
 from cd_ripper.metadata import DiscLookupUnavailable, Release, lookup_releases, read_disc
 from cd_ripper.organizer import OrganizeError, organize_rips
-from cd_ripper.ripper import rip_cd
+from cd_ripper.ripper import DEFAULT_MP3_QUALITY, rip_cd
 
 
 @click.group()
@@ -32,6 +32,13 @@ def main():
 @click.option("--year", default="", help="Release year; overrides the disc lookup.")
 @click.option("--genre", default="", help="Genre for metadata tags.")
 @click.option(
+    "--mp3-quality",
+    default=DEFAULT_MP3_QUALITY,
+    show_default=True,
+    type=click.IntRange(0, 9),
+    help="MP3 variable-bitrate quality: 0 is best (~245 kbps), 2 is ~190 kbps, 9 is smallest.",
+)
+@click.option(
     "--lookup/--no-lookup",
     default=True,
     help="Look the disc up on MusicBrainz by its disc ID (default: on).",
@@ -41,7 +48,7 @@ def main():
     default="",
     help="MusicBrainz release ID to use when several editions match the disc.",
 )
-def rip(drive, output_dir, format, artist, album, year, genre, lookup, release_id):
+def rip(drive, output_dir, format, artist, album, year, genre, mp3_quality, lookup, release_id):
     """Rip an audio CD and save tracks.
 
     By default the disc is identified on MusicBrainz first, so tracks are tagged and
@@ -65,7 +72,7 @@ def rip(drive, output_dir, format, artist, album, year, genre, lookup, release_i
     }
 
     click.echo(f"Ripping CD from {drive} into {output_path} as {format.upper()}")
-    rip_cd(drive, output_path, format, metadata)
+    rip_cd(drive, output_path, format, metadata, mp3_quality=mp3_quality)
     click.echo("Rip completed.")
 
 

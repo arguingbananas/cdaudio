@@ -143,3 +143,34 @@ def test_multi_disc_sets_get_disc_numbers_and_prefixed_names(tmp_path, fake_cdpa
         "2-03 - Lost Cause.wav",
     ]
     assert _tags(album_dir / "2-01 - Grace Kelly.wav")["TPOS"] == "2/2"
+
+
+@pytest.mark.parametrize(
+    ("format", "quality", "encoder_args"),
+    [
+        ("mp3", None, ["-codec:a", "libmp3lame", "-q:a", "2"]),
+        ("mp3", 0, ["-codec:a", "libmp3lame", "-q:a", "0"]),
+        ("flac", None, []),
+    ],
+)
+def test_ffmpeg_gets_the_encoder_settings(tmp_path, monkeypatch, format, quality, encoder_args):
+    commands = []
+
+    def run(cmd, check, cwd=None):
+        commands.append(cmd)
+        if cmd[0] == "cdparanoia":
+            _write_silent_wav(Path(cwd) / "track01.cdda.wav")
+        else:
+            Path(cmd[-1]).write_bytes(b"")
+
+    monkeypatch.setattr(ripper.subprocess, "run", run)
+    monkeypatch.setattr(ripper, "_check_tool", lambda name: None)
+    monkeypatch.setattr(ripper, "write_tags", lambda path, tags: None)
+
+    kwargs = {} if quality is None else {"mp3_quality": quality}
+    ripper.rip_cd("/dev/cdrom", tmp_path, format, {"tracks": {}}, **kwargs)
+
+    ffmpeg = commands[1]
+    assert ffmpeg[:4] == ["ffmpeg", "-y", "-i", ffmpeg[3]]
+    assert ffmpeg[4:-1] == encoder_args
+    assert ffmpeg[-1] == str(tmp_path / f"01.{format}")

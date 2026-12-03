@@ -36,7 +36,7 @@ def rip_env(monkeypatch, tmp_path):
             raise state["lookup_error"]
         return state["releases"]
 
-    def rip_cd(drive, output_dir, format, metadata):
+    def rip_cd(drive, output_dir, format, metadata, mp3_quality):
         state["ripped"] = metadata
 
     monkeypatch.setattr(cli, "read_disc", lambda drive: Disc("disc-id-", "toc", 2))
@@ -149,3 +149,24 @@ def test_no_lookup_skips_musicbrainz(rip_env, monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert rip_env["ripped"]["tracks"] == {}
+
+
+def test_rip_passes_mp3_quality_and_rejects_out_of_range(rip_env, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(
+        cli, "rip_cd", lambda drive, out, fmt, meta, mp3_quality: seen.update(q=mp3_quality)
+    )
+    assert _rip(rip_env, "--no-lookup", "--format", "mp3", "--mp3-quality", "0").exit_code == 0
+    assert seen == {"q": 0}
+
+    result = _rip(rip_env, "--no-lookup", "--mp3-quality", "10")
+    assert result.exit_code == 2
+    assert "10 is not in the range 0<=x<=9" in result.output
+
+
+def test_version_has_a_single_source():
+    from importlib.metadata import version
+
+    import cd_ripper
+
+    assert version("cd-ripper") == cd_ripper.__version__
