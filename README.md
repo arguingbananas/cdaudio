@@ -96,6 +96,10 @@ Note: `--auto-release` requires network access and an AcoustID API key. The proj
 cdripper = "cd_ripper.cli:main"
 ```
 
+## Ideas
+
+Features we have considered but not started, such as a GUI front end, are noted in [docs/ideas.md](docs/ideas.md).
+
 ## Development
 
 Run the CLI help:
