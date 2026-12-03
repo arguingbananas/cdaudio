@@ -7,17 +7,18 @@ It is for people who want to back up their own CD collection as properly tagged 
 > [!NOTE]
 > **Made with AI.** This project was written by AI coding assistants working
 > under my direction. [Google Gemini](https://gemini.google.com) wrote the first
-> version (June 2026). GitHub Copilot's coding agent then added the CI and
-> repository hardening, and since December 2026
-> [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant
-> (Claude), has written the code, tests and documentation, including the
-> MusicBrainz disc lookup, tagging, `organize` reporting, the security audit and
-> its fixes. I chose what to build and in what order, made the decisions
-> (licensing, what to fix, what to leave), and reviewed and approved every pull
-> request. Ripping has not yet been tested on a real CD: the tests use saved
-> MusicBrainz data and generated audio. Since December 2026, commits an AI wrote
-> or co-wrote name it in a `Co-Authored-By` trailer; the June 2026 commits made
-> with Gemini don't.
+> version (June 2026). Since December 2026, Anthropic's AI model Claude has done
+> the rest: first through GitHub Copilot's coding agent, which added the CI and
+> repository hardening, then through [Claude Code](https://claude.com/claude-code),
+> Anthropic's AI coding assistant, which has written the code, tests and
+> documentation, including the MusicBrainz disc lookup, tagging, `organize`
+> reporting, the security audit and its fixes. I chose what to build and in what
+> order, made the decisions (licensing, what to fix, what to leave), and reviewed
+> and approved every pull request. Ripping has not yet been tested on a real CD:
+> the tests use saved MusicBrainz data and generated audio. Since December 2026,
+> commits an AI wrote or co-wrote name it in a `Co-Authored-By` trailer (the
+> Copilot agent's commits name the agent, `copilot-swe-agent`); the June 2026
+> commits made with Gemini have none.
 
 ## Features
 
