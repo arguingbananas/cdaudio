@@ -4,6 +4,22 @@ A Python command-line tool to rip audio CDs and organize tracks into a clean fol
 
 It is for people who want to back up their own CD collection as properly tagged files. **Input:** an audio CD in a drive (`rip`), or a folder of WAV, FLAC or MP3 files (`organize`). **Output:** tagged files named `NN - Title.ext` in `Artist/Album/` folders.
 
+> [!NOTE]
+> **Made with AI.** This project was written by AI coding assistants working
+> under my direction. [Google Gemini](https://gemini.google.com) wrote the first
+> version (June 2026). Since December 2026, Anthropic's AI model Claude has done
+> the rest: first through GitHub Copilot's coding agent, which added the CI and
+> repository hardening, then through [Claude Code](https://claude.com/claude-code),
+> Anthropic's AI coding assistant, which has written the code, tests and
+> documentation, including the MusicBrainz disc lookup, tagging, `organize`
+> reporting, the security audit and its fixes. I chose what to build and in what
+> order, made the decisions (licensing, what to fix, what to leave), and reviewed
+> and approved every pull request. Ripping has not yet been tested on a real CD:
+> the tests use saved MusicBrainz data and generated audio. Since December 2026,
+> commits an AI wrote or co-wrote name it in a `Co-Authored-By` trailer (the
+> Copilot agent's commits name the agent, `copilot-swe-agent`); the June 2026
+> commits made with Gemini have none.
+
 ## Features
 
 - Rip an audio CD into WAV, FLAC, or MP3 files.
