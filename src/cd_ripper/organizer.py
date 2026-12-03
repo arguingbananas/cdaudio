@@ -1,11 +1,17 @@
 import re
 import shutil
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from mutagen import File
+from mutagen import File, MutagenError
 
+from cd_ripper import __version__
+from cd_ripper.metadata import MUSICBRAINZ_APP, MUSICBRAINZ_CONTACT
 from cd_ripper.paths import UNKNOWN_ALBUM, UNKNOWN_ARTIST, safe_path_component
 from cd_ripper.paths import sanitize_title as _sanitize_title
+from cd_ripper.tags import write_tags
 
 try:
     import acoustid
@@ -13,6 +19,64 @@ try:
 except Exception:
     acoustid = None
     musicbrainzngs = None
+
+AUDIO_EXTENSIONS = {".wav", ".flac", ".mp3"}
+_ACOUSTID_INVALID_API_KEY = 4
+
+
+class OrganizeError(RuntimeError):
+    """organize can't run as asked. Raised before any file is moved."""
+
+
+@dataclass
+class OrganizeReport:
+    """What happened to each file. `log` receives a line per event as it happens."""
+
+    root: Path
+    log: Callable[[str], None] = field(default=lambda message: None, repr=False)
+    moved: list[tuple[Path, Path]] = field(default_factory=list)
+    skipped: list[tuple[Path, str]] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.skipped
+
+    def summary(self) -> str:
+        text = f"Moved {len(self.moved)} file(s)"
+        if self.skipped:
+            text += f", skipped {len(self.skipped)}"
+        if self.warnings:
+            text += f", {len(self.warnings)} warning(s)"
+        return text + "."
+
+    def warn(self, message: str):
+        self.warnings.append(message)
+        self.log(f"  warning: {message}")
+
+    def skip(self, path: Path, reason: str):
+        self.skipped.append((path, reason))
+        self.log(f"  skipped {path.name}: {reason}")
+
+    def move(self, source: Path, destination: Path):
+        """Move `source` to `destination`, never replacing an existing file."""
+        if destination.exists():
+            self.skip(source, f"{self._show(destination)} already exists")
+            return
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(source, destination)
+        except OSError as exc:
+            self.skip(source, f"could not move it: {exc}")
+            return
+        self.moved.append((source, destination))
+        self.log(f"  {source.name} -> {self._show(destination)}")
+
+    def _show(self, path: Path) -> str:
+        try:
+            return path.relative_to(self.root).as_posix()
+        except ValueError:
+            return str(path)
 
 
 def _normalize_track_number(track_number: str | None) -> str | None:
@@ -39,176 +103,189 @@ def _build_target_filename(title: str | None, track_number: str | None, original
     return original_name
 
 
-def organize_rips(source_dir: Path, auto_release: bool = False, acoustid_key: str | None = None):
+def organize_rips(
+    source_dir: Path,
+    auto_release: bool = False,
+    acoustid_key: str | None = None,
+    log: Callable[[str], None] = lambda message: None,
+) -> OrganizeReport:
     """Organize audio files under `source_dir` into `organized/Artist/Album`.
 
-    If `auto_release` is True and `acoustid_key` is provided, attempt to
-    fingerprint tracks with AcoustID, find the best matching MusicBrainz
-    release, apply album-level metadata, and then move files accordingly.
+    With `auto_release`, tracks are fingerprinted with AcoustID, the MusicBrainz release
+    most of them belong to is chosen, and the tracks on it are tagged and filed from it.
+    Every other file is filed by its existing tags. Existing files are never replaced.
+
+    Raises OrganizeError, before moving anything, if `auto_release` can't run.
     """
+    if auto_release:
+        if not acoustid_key:
+            raise OrganizeError("--auto-release needs an AcoustID API key (--acoustid-key).")
+        if acoustid is None or musicbrainzngs is None:
+            raise OrganizeError(
+                "--auto-release needs the pyacoustid and musicbrainzngs packages "
+                "(pip install 'cd-ripper[musicbrainz]')."
+            )
 
-    audio_extensions = {".wav", ".flac", ".mp3"}
+    report = OrganizeReport(root=source_dir, log=log)
     destination_root = source_dir / "organized"
-    destination_root.mkdir(exist_ok=True)
-
     files = [
         p
         for p in sorted(source_dir.iterdir())
-        if p.is_file() and p.suffix.lower() in audio_extensions
+        if p.is_file() and p.suffix.lower() in AUDIO_EXTENSIONS
     ]
+    if not files:
+        log(f"No audio files found in {source_dir}.")
+        return report
 
-    if auto_release and acoustid_key and acoustid and musicbrainzngs:
-        musicbrainzngs.set_useragent("cd_ripper", "0.1", "noreply@example.com")
+    handled: set[Path] = set()
+    if auto_release:
+        handled = _organize_by_release(files, acoustid_key, destination_root, report)
 
-        # Map recording MBID -> list of files
-        rec_to_files = {}
-        file_recs = {}
-        for f in files:
-            try:
-                duration, fp = acoustid.fingerprint_file(str(f))
-                res = acoustid.lookup(acoustid_key, fp, duration)
-                results = res.get("results", [])
-                recid = None
-                for r in results:
-                    recs = r.get("recordings") or []
-                    if recs:
-                        recid = recs[0].get("id")
-                        break
-                if not recid:
-                    continue
-                file_recs[f] = recid
-                rec_to_files.setdefault(recid, []).append(f)
-            except Exception:
-                # best-effort: skip fingerprint failures
-                continue
+    remaining = [f for f in files if f not in handled]
+    if remaining and auto_release:
+        log(f"Filing {len(remaining)} other file(s) by their existing tags:")
+    for file_path in remaining:
+        _organize_by_tags(file_path, destination_root, report)
+    return report
 
-        # Tally candidate releases
-        release_counts = {}
-        for recid in rec_to_files:
-            try:
-                r = musicbrainzngs.get_recording_by_id(recid, includes=["releases"])
-                releases = r.get("recording", {}).get("release-list") or []
-                for rel in releases:
-                    rid = rel.get("id")
-                    if rid:
-                        release_counts[rid] = release_counts.get(rid, 0) + 1
-            except Exception:
-                continue
 
-        if release_counts:
-            # choose release with most matching recordings
-            best_release = max(release_counts.items(), key=lambda x: x[1])[0]
-            try:
-                rel = musicbrainzngs.get_release_by_id(
-                    best_release, includes=["artists", "labels", "recordings", "media"]
-                )["release"]
-                album_title = rel.get("title")
-                release_date = rel.get("date") or ""
-                artist_credit = rel.get("artist-credit") or []
-                artists = []
-                for a in artist_credit:
-                    if isinstance(a, dict):
-                        name = a.get("name") or (a.get("artist") or {}).get("name")
-                        if name:
-                            artists.append(name)
-                    elif isinstance(a, str):
-                        artists.append(a)
-                album_artist = ", ".join(artists) if artists else "Various Artists"
+def _organize_by_tags(file_path: Path, destination_root: Path, report: OrganizeReport):
+    try:
+        audio = File(file_path, easy=True)
+    except MutagenError as exc:
+        report.skip(file_path, f"could not read its tags: {exc}")
+        return
+    if audio is None:
+        report.skip(file_path, "not a recognised audio file")
+        return
 
-                # map recording id -> (title, track_no)
-                track_map = {}
-                media = rel.get("medium-list") or rel.get("media") or []
-                for med in media:
-                    tracks = med.get("track-list") or []
-                    for t in tracks:
-                        rec = t.get("recording") or {}
-                        rid = rec.get("id")
-                        title = t.get("title") or rec.get("title")
-                        pos = t.get("position") or t.get("number") or ""
-                        pos_str = str(pos) if pos is not None else ""
-                        if rid:
-                            track_map[rid] = (title or "", pos_str)
+    artist = audio.get("artist", [None])[0]
+    album = audio.get("album", [None])[0]
+    title = audio.get("title", [None])[0]
+    track_no = audio.get("tracknumber", [None])[0]
 
-                # apply tags and move files
-                from mutagen.id3 import TALB, TDRC, TIT2, TPE1, TRCK
-                from mutagen.wave import WAVE
+    album_dir = (
+        destination_root
+        / safe_path_component(artist, UNKNOWN_ARTIST)
+        / safe_path_component(album, UNKNOWN_ALBUM)
+    )
+    target_name = _build_target_filename(title, _normalize_track_number(track_no), file_path.name)
+    report.move(file_path, album_dir / target_name)
 
-                for f, recid in file_recs.items():
-                    title, track_no = track_map.get(recid, (None, None))
-                    normalized_track = _normalize_track_number(track_no)
-                    suffix = f.suffix.lower()
-                    try:
-                        if suffix == ".wav":
-                            audio = WAVE(str(f))
-                            if audio.tags is None:
-                                audio.add_tags()
-                            if title:
-                                audio.tags.add(TIT2(encoding=3, text=title))
-                            audio.tags.add(TPE1(encoding=3, text=album_artist))
-                            audio.tags.add(TALB(encoding=3, text=album_title))
-                            if release_date:
-                                audio.tags.add(TDRC(encoding=3, text=release_date))
-                            if track_no:
-                                audio.tags.add(TRCK(encoding=3, text=track_no))
-                            audio.save()
-                        else:
-                            audio = File(f)
-                            if audio is None:
-                                continue
-                            tags = audio.tags or {}
-                            if title:
-                                tags["title"] = title
-                            tags["artist"] = album_artist
-                            tags["album"] = album_title
-                            if release_date:
-                                tags["date"] = release_date
-                            if track_no:
-                                tags["tracknumber"] = str(track_no)
-                            audio.save()
-                    except Exception:
-                        # don't fail entire run on tag errors
-                        pass
 
-                    target_dir = (
-                        destination_root
-                        / safe_path_component(album_artist, UNKNOWN_ARTIST)
-                        / safe_path_component(album_title, UNKNOWN_ALBUM)
-                    )
-                    target_dir.mkdir(parents=True, exist_ok=True)
-                    target_name = _build_target_filename(title, normalized_track, f.name)
-                    try:
-                        shutil.move(str(f), str(target_dir / target_name))
-                    except Exception:
-                        continue
-            except Exception:
-                # if release fetch fails, fall back to simple organize below
-                pass
-
-    # fallback/simple organization for remaining files (or when auto_release disabled)
-    for file_path in files:
-        # if file already moved into organized/Artist/Album, skip
-        if destination_root in file_path.parents:
+def _fingerprint(files: list[Path], acoustid_key: str, report: OrganizeReport) -> dict[Path, str]:
+    """Map each file AcoustID recognises to its MusicBrainz recording ID."""
+    report.log(f"Fingerprinting {len(files)} file(s) with AcoustID:")
+    recordings = {}
+    for f in files:
+        try:
+            duration, fingerprint = acoustid.fingerprint_file(str(f))
+            response = acoustid.lookup(acoustid_key, fingerprint, duration)
+            if response.get("status") != "ok":
+                error = response.get("error") or {}
+                exc = acoustid.WebServiceError(error.get("message") or "lookup failed")
+                exc.code = error.get("code")
+                raise exc
+        except acoustid.WebServiceError as exc:
+            if getattr(exc, "code", None) == _ACOUSTID_INVALID_API_KEY:
+                raise OrganizeError(f"AcoustID rejected the API key: {exc}") from exc
+            report.warn(f"{f.name}: AcoustID lookup failed ({exc})")
             continue
-        if file_path.is_file() and file_path.suffix.lower() in audio_extensions:
-            audio = File(file_path, easy=True)
-            if audio is None:
-                continue
+        except acoustid.AcoustidError as exc:
+            report.warn(f"{f.name}: could not fingerprint it ({exc})")
+            continue
 
-            artist = audio.get("artist", [None])[0]
-            album = audio.get("album", [None])[0]
-            title = audio.get("title", [None])[0]
-            track_no = audio.get("tracknumber", [None])[0]
-            normalized_track = _normalize_track_number(track_no)
+        recording_id = next(
+            (
+                recs[0].get("id")
+                for result in response.get("results", [])
+                if (recs := result.get("recordings"))
+            ),
+            None,
+        )
+        if recording_id:
+            recordings[f] = recording_id
+        else:
+            report.log(f"  {f.name}: no AcoustID match")
+    return recordings
 
-            album_dir = (
-                destination_root
-                / safe_path_component(artist, UNKNOWN_ARTIST)
-                / safe_path_component(album, UNKNOWN_ALBUM)
-            )
-            album_dir.mkdir(parents=True, exist_ok=True)
 
-            target_name = _build_target_filename(title, normalized_track, file_path.name)
-            try:
-                shutil.move(str(file_path), str(album_dir / target_name))
-            except Exception:
-                continue
+def _choose_release(recordings: dict[Path, str], report: OrganizeReport) -> tuple[str, int]:
+    """Return the release that the most recognised recordings appear on, and how many do."""
+    counts: Counter[str] = Counter()
+    for recording_id in set(recordings.values()):
+        try:
+            result = musicbrainzngs.get_recording_by_id(recording_id, includes=["releases"])
+        except musicbrainzngs.WebServiceError as exc:
+            report.warn(f"MusicBrainz lookup for recording {recording_id} failed ({exc})")
+            continue
+        for release in result.get("recording", {}).get("release-list") or []:
+            if release.get("id"):
+                counts[release["id"]] += 1
+    if not counts:
+        return "", 0
+    return counts.most_common(1)[0]
+
+
+def _organize_by_release(
+    files: list[Path], acoustid_key: str, destination_root: Path, report: OrganizeReport
+) -> set[Path]:
+    """Tag and file the tracks on the best-matching release; return the files handled."""
+    recordings = _fingerprint(files, acoustid_key, report)
+    if not recordings:
+        report.warn("AcoustID recognised none of the files")
+        return set()
+
+    musicbrainzngs.set_useragent(MUSICBRAINZ_APP, __version__, MUSICBRAINZ_CONTACT)
+    release_id, match_count = _choose_release(recordings, report)
+    if not release_id:
+        report.warn("no MusicBrainz release found for the recognised tracks")
+        return set()
+
+    try:
+        release = musicbrainzngs.get_release_by_id(
+            release_id, includes=["artists", "recordings", "media"]
+        )["release"]
+    except musicbrainzngs.WebServiceError as exc:
+        report.warn(f"could not fetch MusicBrainz release {release_id} ({exc})")
+        return set()
+
+    album_title = release.get("title") or ""
+    album_artist = release.get("artist-credit-phrase") or "Various Artists"
+    release_date = release.get("date") or ""
+    report.log(
+        f"Using release: {album_artist} - {album_title} [{release_id}], "
+        f"matched {match_count} of {len(files)} file(s)"
+    )
+
+    track_map = {}
+    for medium in release.get("medium-list") or []:
+        for t in medium.get("track-list") or []:
+            recording = t.get("recording") or {}
+            if recording.get("id"):
+                title = t.get("title") or recording.get("title") or ""
+                track_map[recording["id"]] = (title, str(t.get("position") or ""))
+
+    album_dir = (
+        destination_root
+        / safe_path_component(album_artist, UNKNOWN_ARTIST)
+        / safe_path_component(album_title, UNKNOWN_ALBUM)
+    )
+    handled = set()
+    for f, recording_id in recordings.items():
+        if recording_id not in track_map:
+            report.log(f"  {f.name}: not on this release")
+            continue
+        handled.add(f)
+        title, track_no = track_map[recording_id]
+        tags = {"artist": album_artist, "album": album_title}
+        tags |= {"title": title} if title else {}
+        tags |= {"date": release_date} if release_date else {}
+        tags |= {"tracknumber": track_no} if track_no else {}
+        try:
+            write_tags(f, tags)
+        except (MutagenError, OSError) as exc:
+            report.warn(f"{f.name}: could not write tags ({exc})")
+        target_name = _build_target_filename(title, _normalize_track_number(track_no), f.name)
+        report.move(f, album_dir / target_name)
+    return handled
