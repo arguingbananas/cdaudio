@@ -20,11 +20,7 @@ def _rips(tmp_path, names):
 
 
 def _fake_tags(monkeypatch, tags_by_name):
-    monkeypatch.setattr(
-        organizer,
-        "File",
-        lambda path, easy=False: {k: [v] for k, v in tags_by_name[Path(path).name].items()},
-    )
+    monkeypatch.setattr(organizer, "read_tags", lambda path: dict(tags_by_name[Path(path).name]))
 
 
 def test_never_overwrites_an_existing_file(tmp_path, monkeypatch):

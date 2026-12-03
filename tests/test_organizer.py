@@ -30,11 +30,7 @@ def test_build_target_filename():
 
 def _fake_tags(monkeypatch, tags_by_name):
     """Make organizer.File return plain tag dicts instead of reading real audio."""
-    monkeypatch.setattr(
-        organizer,
-        "File",
-        lambda path, easy=False: {k: [v] for k, v in tags_by_name[Path(path).name].items()},
-    )
+    monkeypatch.setattr(organizer, "read_tags", lambda path: dict(tags_by_name[Path(path).name]))
 
 
 def test_organize_keeps_hostile_tags_inside_organized(tmp_path, monkeypatch):
