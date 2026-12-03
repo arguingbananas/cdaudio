@@ -2,6 +2,8 @@
 
 A Python command-line tool to rip audio CDs and organize tracks into a clean folder layout.
 
+It is for people who want to back up their own CD collection as properly tagged files. **Input:** an audio CD in a drive (`rip`), or a folder of WAV, FLAC or MP3 files (`organize`). **Output:** tagged files named `NN - Title.ext` in `Artist/Album/` folders.
+
 ## Features
 
 - Rip an audio CD into WAV, FLAC, or MP3 files.
@@ -11,9 +13,10 @@ A Python command-line tool to rip audio CDs and organize tracks into a clean fol
 
 ## Requirements
 
-- Python 3.11+
-- `cdparanoia` installed on Linux for ripping audio CDs
-- Optional: `ffmpeg` for MP3/FLAC encoding
+- Python 3.11+ (3.11 reaches end of life on 2027-10-31; the minimum will move up then)
+- Linux is what it is developed and tested on. The macOS install notes below are untested.
+- `cdparanoia` for ripping audio CDs
+- `ffmpeg` for FLAC and MP3 output (not needed for WAV)
 
 ## System dependencies
 
@@ -38,7 +41,7 @@ python -m pip install -e ".[musicbrainz]"
 
 This installs `discid` and `musicbrainzngs` for the disc lookup in `rip`, and `pyacoustid` for `organize --auto-release`. Without them, `rip` still works and says why the lookup was skipped.
 
-`--auto-release` uses AcoustID and MusicBrainz; you must supply an AcoustID API key via `--acoustid-key` to enable automatic release matching.
+`--auto-release` uses AcoustID and MusicBrainz and needs an AcoustID API key. AcoustID is free for non-commercial use only and asks for about 3 requests per second; [register your own application key](https://acoustid.org/new-application). Give it to cdripper in the `ACOUSTID_API_KEY` environment variable (or with `--acoustid-key`; command-line arguments are visible in the process list and saved in shell history, so the environment variable is safer). AcoustID requests use HTTPS.
 
 ## Install
 
@@ -57,6 +60,8 @@ Rip a CD to FLAC. The disc is looked up on MusicBrainz first, so tracks are tagg
 cdripper rip --output-dir ./rips --format flac
 ```
 
+`--drive` selects the CD device (default `/dev/cdrom`, for example `--drive /dev/sr0`) and `--genre` sets the genre tag.
+
 If several editions match the disc (for example different countries or reissues), `rip` lists them and asks which one to use; enter `0` to rip without album info. To choose without the prompt, pass the release ID shown in brackets:
 
 ```bash
@@ -65,7 +70,7 @@ cdripper rip --format flac --release-id 68c27a13-97a9-3614-b482-5e6e780bd230
 
 MP3s are encoded with variable bitrate, `--mp3-quality 2` (~190 kbps) by default; `0` is the best quality (~245 kbps) and `9` the smallest files.
 
-`--artist`, `--album` and `--year` override what the lookup found (`--artist` applies to every track, even on a compilation). Skip the lookup entirely with `--no-lookup`:
+`--artist`, `--album` and `--year` override what the lookup found (`--artist` applies to every track, even on a compilation). Skip the lookup entirely with `--no-lookup` (the default is `--lookup`):
 
 ```bash
 cdripper rip --output-dir ./rips --format wav --no-lookup --artist "Artist Name" --album "Album Name"
@@ -82,11 +87,13 @@ cdripper organize ./rips
 Auto-match a MusicBrainz release using AcoustID and apply album metadata:
 
 ```bash
+export ACOUSTID_API_KEY=YOUR_ACOUSTID_KEY
+
 # uses the installed `cdripper` script (from pyproject.toml entry points)
-cdripper organize ./rips --auto-release --acoustid-key YOUR_ACOUSTID_KEY
+cdripper organize ./rips --auto-release
 
 # or with the module directly:
-python -m cd_ripper.cli organize ./rips --auto-release --acoustid-key YOUR_ACOUSTID_KEY
+python -m cd_ripper.cli organize ./rips --auto-release
 ```
 
 Note: `--auto-release` requires network access and an AcoustID API key. The project's `pyproject.toml` already defines the console script entry point:
@@ -108,9 +115,41 @@ Run the CLI help:
 python -m cd_ripper.cli --help
 ```
 
-Install with the development tools (pytest, ruff), then run the tests:
+Install with the development tools (pytest, ruff, pip-audit; the runtime dependencies are pinned in `requirements.txt`), then run the checks CI runs:
 
 ```bash
-python -m pip install -e ".[musicbrainz,dev]"
+python -m pip install -c requirements.txt -e ".[musicbrainz,dev]"
+ruff check .
+ruff format --check .      # `ruff format .` fixes formatting
 pytest
 ```
+
+Audit the pinned runtime dependencies for known vulnerabilities:
+
+```bash
+pip-audit -r requirements.txt
+```
+
+The tests never contact MusicBrainz or AcoustID; they use saved responses in `tests/fixtures/`. See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes are made, and [SECURITY.md](SECURITY.md) to report a vulnerability.
+
+## Credits and licenses
+
+cd-ripper is released under the [MIT License](LICENSE). It is built on the projects below, and its authors own their work and licenses.
+
+| Project | Used for | License |
+|---|---|---|
+| [mutagen](https://github.com/quodlibet/mutagen) | reading and writing tags | GPL-2.0-or-later |
+| [Click](https://github.com/pallets/click) | command-line interface | BSD-3-Clause |
+| [python-musicbrainzngs](https://python-musicbrainzngs.readthedocs.io/) | MusicBrainz web service | BSD-2-Clause |
+| [python-discid](https://github.com/metabrainz/python-discid) and [libdiscid](https://musicbrainz.org/doc/libdiscid) | reading the disc ID | LGPL-3.0-or-later |
+| [pyacoustid](https://github.com/beetbox/pyacoustid) | AcoustID fingerprint lookups | MIT |
+| [audioread](https://github.com/beetbox/audioread) | pyacoustid dependency | MIT |
+| [requests](https://github.com/psf/requests), [urllib3](https://github.com/urllib3/urllib3), [idna](https://github.com/kjd/idna), [charset-normalizer](https://github.com/jawah/charset_normalizer) | HTTP, via pyacoustid | Apache-2.0, MIT, BSD-3-Clause, MIT |
+| [certifi](https://github.com/certifi/python-certifi) | HTTPS certificates | MPL-2.0 |
+| [pytest](https://github.com/pytest-dev/pytest), [ruff](https://github.com/astral-sh/ruff), [pip-audit](https://github.com/pypa/pip-audit) | development only | MIT, MIT, Apache-2.0 |
+| [setuptools](https://pypi.org/project/setuptools/) | build backend | see the project |
+| [cdparanoia](https://www.xiph.org/paranoia/), [FFmpeg](https://ffmpeg.org), [Chromaprint](https://acoustid.org/chromaprint) | ripping, encoding, fingerprinting | run as separate programs and not bundled; see each project (FFmpeg: LGPL-2.1+, with some optional GPL-2+ parts) |
+
+Python package licenses are taken from each package's own license file at the pinned versions. Online services: [MusicBrainz](https://musicbrainz.org) (its core data is CC0, see the [data license](https://musicbrainz.org/doc/About/Data_License)) and [AcoustID](https://acoustid.org) (free for non-commercial use, see its [terms](https://acoustid.org/webservice)).
+
+**About mutagen:** it is GPL-2.0-or-later, while cd-ripper is MIT. cd-ripper only depends on it and does not include it. If you distribute a bundled build that contains mutagen, that bundle must follow the GPL.

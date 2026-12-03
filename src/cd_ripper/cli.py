@@ -129,7 +129,12 @@ def _find_release(drive: str, release_id: str) -> Release | None:
 @click.option(
     "--acoustid-key",
     default="",
-    help="AcoustID API key to use for fingerprint lookups (required with --auto-release).",
+    envvar="ACOUSTID_API_KEY",
+    help=(
+        "AcoustID API key for fingerprint lookups (required with --auto-release). Prefer "
+        "the ACOUSTID_API_KEY environment variable: command-line arguments are visible to "
+        "other users in the process list and are saved in shell history."
+    ),
 )
 def organize(source_dir, auto_release, acoustid_key):
     """Organize ripped audio files into artist/album folders.

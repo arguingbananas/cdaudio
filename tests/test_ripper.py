@@ -174,3 +174,25 @@ def test_ffmpeg_gets_the_encoder_settings(tmp_path, monkeypatch, format, quality
     assert ffmpeg[:4] == ["ffmpeg", "-y", "-i", ffmpeg[3]]
     assert ffmpeg[4:-1] == encoder_args
     assert ffmpeg[-1] == str(tmp_path / f"01.{format}")
+
+
+def test_external_tools_get_absolute_paths(tmp_path, monkeypatch):
+    commands = []
+
+    def run(cmd, check, cwd=None):
+        commands.append(cmd)
+        if cmd[0] == "cdparanoia":
+            _write_silent_wav(Path(cwd) / "track01.cdda.wav")
+        else:
+            Path(cmd[-1]).write_bytes(b"")
+
+    monkeypatch.setattr(ripper.subprocess, "run", run)
+    monkeypatch.setattr(ripper, "_check_tool", lambda name: None)
+    monkeypatch.setattr(ripper, "write_tags", lambda path, tags: None)
+    monkeypatch.chdir(tmp_path)
+
+    ripper.rip_cd("/dev/cdrom", Path("-out"), "flac", {"tracks": {}})
+
+    ffmpeg = commands[1]
+    assert Path(ffmpeg[3]).is_absolute() and Path(ffmpeg[-1]).is_absolute()
+    assert (tmp_path / "-out" / "01.flac").exists()
