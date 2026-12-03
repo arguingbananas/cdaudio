@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from cd_ripper import __version__
 
 MUSICBRAINZ_APP = "cd_ripper"
-MUSICBRAINZ_CONTACT = "noreply@example.com"
+MUSICBRAINZ_CONTACT = "https://github.com/arguingbananas/cdaudio"
 _INCLUDES = ["artists", "recordings", "artist-credits"]
 
 

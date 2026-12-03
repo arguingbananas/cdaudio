@@ -46,7 +46,7 @@ This installs `discid` and `musicbrainzngs` for the disc lookup in `rip`, and `p
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -U pip
-python -m pip install -r requirements.txt
+python -m pip install -e ".[musicbrainz]"
 ```
 
 ## Usage
@@ -62,6 +62,8 @@ If several editions match the disc (for example different countries or reissues)
 ```bash
 cdripper rip --format flac --release-id 68c27a13-97a9-3614-b482-5e6e780bd230
 ```
+
+MP3s are encoded with variable bitrate, `--mp3-quality 2` (~190 kbps) by default; `0` is the best quality (~245 kbps) and `9` the smallest files.
 
 `--artist`, `--album` and `--year` override what the lookup found (`--artist` applies to every track, even on a compilation). Skip the lookup entirely with `--no-lookup`:
 
@@ -102,8 +104,9 @@ Run the CLI help:
 python -m cd_ripper.cli --help
 ```
 
-Run tests:
+Install with the development tools (pytest, ruff), then run the tests:
 
 ```bash
+python -m pip install -e ".[musicbrainz,dev]"
 pytest
 ```
