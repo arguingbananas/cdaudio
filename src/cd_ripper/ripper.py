@@ -81,6 +81,8 @@ def rip_cd(
     "disc_number"/"disc_count" for multi-disc sets (files are then named "2-01 - Title"). When both an
     artist and an album are known, files go into `output_dir/Artist/Album/`.
     """
+    # Absolute paths, so a folder named like "-x" can never be read as an option by ffmpeg.
+    output_dir = output_dir.resolve()
     _check_tool("cdparanoia")
     if format != "wav":
         _check_tool("ffmpeg")

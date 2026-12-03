@@ -23,6 +23,8 @@ except Exception:
 
 AUDIO_EXTENSIONS = {".wav", ".flac", ".mp3"}
 _ACOUSTID_INVALID_API_KEY = 4
+# pyacoustid defaults to plain http, which would send the API key unencrypted.
+ACOUSTID_API_URL = "https://api.acoustid.org/v2/"
 
 
 class OrganizeError(RuntimeError):
@@ -142,6 +144,8 @@ def organize_rips(
                 "(pip install 'cd-ripper[musicbrainz]')."
             )
 
+    # Absolute paths, so a file named like "-x.flac" can never be read as an option by fpcalc.
+    source_dir = source_dir.resolve()
     report = OrganizeReport(root=source_dir, log=log)
     destination_root = source_dir / "organized"
     files = [
@@ -207,6 +211,7 @@ def _organize_by_tags(file_path: Path, destination_root: Path, report: OrganizeR
 
 def _fingerprint(files: list[Path], acoustid_key: str, report: OrganizeReport) -> dict[Path, str]:
     """Map each file AcoustID recognises to its MusicBrainz recording ID."""
+    acoustid.set_base_url(ACOUSTID_API_URL)
     report.log(f"Fingerprinting {len(files)} file(s) with AcoustID:")
     recordings = {}
     for f in files:

@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 
-from cd_ripper import organizer
+from cd_ripper import cli, organizer
 from cd_ripper.cli import main
-from cd_ripper.organizer import OrganizeError, organize_rips
+from cd_ripper.organizer import OrganizeError, OrganizeReport, organize_rips
 
 
 def _rips(tmp_path, names):
@@ -131,9 +131,10 @@ class _MusicBrainzError(Exception):
 def services(monkeypatch):
     """Fake AcoustID and MusicBrainz. Tests set `fingerprints` (file name -> recording ID,
     or an exception to raise) and the release returned for the most-matched recording."""
-    state = SimpleNamespace(fingerprints={}, written_tags={})
+    state = SimpleNamespace(fingerprints={}, written_tags={}, base_urls=[], fingerprinted=[])
 
     def fingerprint_file(path):
+        state.fingerprinted.append(path)
         return 200, Path(path).name
 
     def lookup(key, fingerprint, duration):
@@ -149,6 +150,7 @@ def services(monkeypatch):
     fake_acoustid = SimpleNamespace(
         fingerprint_file=fingerprint_file,
         lookup=lookup,
+        set_base_url=state.base_urls.append,
         AcoustidError=_AcoustidError,
         WebServiceError=_AcoustidWebServiceError,
     )
@@ -292,3 +294,44 @@ def test_cli_auto_release_without_key_is_an_error(tmp_path):
     assert result.exit_code == 1
     assert "Error: --auto-release needs an AcoustID API key (--acoustid-key)." in result.output
     assert (rips / "a.flac").exists()
+
+
+def test_auto_release_talks_to_acoustid_over_https(tmp_path, services):
+    organize_rips(_rips(tmp_path, ["a.flac"]), auto_release=True, acoustid_key="k")
+
+    assert services.base_urls == ["https://api.acoustid.org/v2/"]
+
+
+def test_auto_release_gives_the_fingerprinter_absolute_paths(tmp_path, monkeypatch, services):
+    rips = _rips(tmp_path, ["-x.flac"])
+    services.fingerprints = {"-x.flac": "on-release-1"}
+    monkeypatch.chdir(rips)
+
+    organize_rips(Path("."), auto_release=True, acoustid_key="k")
+
+    assert [Path(p).is_absolute() for p in services.fingerprinted] == [True]
+    assert (rips / "organized" / "The Band" / "The Album" / "01 - One.flac").exists()
+
+
+def test_cli_reads_the_acoustid_key_from_the_environment(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_organize(source, auto_release=False, acoustid_key=None, log=None):
+        seen.update(auto_release=auto_release, key=acoustid_key)
+        return OrganizeReport(root=source)
+
+    monkeypatch.setattr(cli, "organize_rips", fake_organize)
+    runner = CliRunner()
+
+    result = runner.invoke(
+        main, ["organize", str(tmp_path), "--auto-release"], env={"ACOUSTID_API_KEY": " secret "}
+    )
+    assert result.exit_code == 0, result.output
+    assert seen == {"auto_release": True, "key": "secret"}
+
+    runner.invoke(
+        main,
+        ["organize", str(tmp_path), "--auto-release", "--acoustid-key", "flag"],
+        env={"ACOUSTID_API_KEY": "env"},
+    )
+    assert seen["key"] == "flag"
