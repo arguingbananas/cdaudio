@@ -2,6 +2,11 @@
 
 All notable changes to cd-ripper. Versions follow [semantic versioning](https://semver.org); while the version is 0.x, minor releases may change behaviour.
 
+## [Unreleased]
+
+### Changed
+- Requires Python 3.12 or newer. Python 3.11 users: install [0.2.0], the last release that supports it.
+
 ## [0.2.0] - 2026-12-04
 
 **The last release that runs on Python 3.11.** Later releases need Python 3.12 or newer. If you're on Debian 12, a 32-bit PC or anything else stuck on Python 3.11, install this release:

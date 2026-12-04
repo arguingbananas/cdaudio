@@ -7,10 +7,10 @@ import cd_ripper
 
 
 def test_old_python_exits_with_a_clear_message(monkeypatch):
-    monkeypatch.setattr(sys, "version_info", (3, 10, 4, "final", 0))
+    monkeypatch.setattr(sys, "version_info", (3, 11, 9, "final", 0))
 
     with pytest.raises(
-        SystemExit, match=r"cd-ripper needs Python 3\.11 or newer \(this is 3\.10\)"
+        SystemExit, match=r"cd-ripper needs Python 3\.12 or newer \(this is 3\.11\)"
     ):
         importlib.reload(cd_ripper)
 
