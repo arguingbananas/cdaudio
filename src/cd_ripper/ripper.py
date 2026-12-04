@@ -1,6 +1,7 @@
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from cd_ripper.paths import UNKNOWN_ALBUM, UNKNOWN_ARTIST, safe_path_component, sanitize_title
@@ -65,6 +66,7 @@ def _output_name(number: int, title: str | None, format: str, disc_prefix: str =
 
 
 DEFAULT_MP3_QUALITY = 2
+_FFMPEG_QUIET = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats"]
 
 
 def rip_cd(
@@ -73,6 +75,7 @@ def rip_cd(
     format: str,
     metadata: dict,
     mp3_quality: int = DEFAULT_MP3_QUALITY,
+    read_offset: int = 0,
 ):
     """Rip every audio track on the disc into `output_dir`, tagged from `metadata`.
 
@@ -96,13 +99,19 @@ def rip_cd(
         )
     target_dir.mkdir(parents=True, exist_ok=True)
 
-    temp_dir = output_dir / "_tmp"
-    temp_dir.mkdir(parents=True, exist_ok=True)
+    # A folder of its own per rip, so two drives can rip into the same library at once.
+    # The leading "_" keeps `cdripper sync` away from half-ripped tracks.
+    temp_dir = Path(tempfile.mkdtemp(prefix="_tmp-", dir=output_dir))
 
     try:
         # "1-" rips from the start of track 1 to the end of the disc. Without a span, batch
         # mode also saves the gap before track 1 as track00, which isn't a song.
-        subprocess.run(["cdparanoia", "-B", "-d", device, "1-"], check=True, cwd=temp_dir)
+        # -O applies the drive's read offset (in samples, as listed by AccurateRip), so the
+        # audio lines up exactly with other people's rips of the same disc.
+        offset_args = ["-O", str(read_offset)] if read_offset else []
+        subprocess.run(
+            ["cdparanoia", "-B", "-d", device, *offset_args, "1-"], check=True, cwd=temp_dir
+        )
         numbered = [
             (_track_number(wav_file, index), wav_file)
             for index, wav_file in enumerate(sorted(temp_dir.glob("*.wav")), start=1)
@@ -123,15 +132,12 @@ def rip_cd(
                 wav_file.replace(output_file)
             else:
                 subprocess.run(
-                    ["ffmpeg", "-y", "-i", str(wav_file), *_encoder_args(format, mp3_quality)]
-                    + [str(output_file)],
+                    [*_FFMPEG_QUIET, "-y", "-i", str(wav_file)]
+                    + [*_encoder_args(format, mp3_quality), str(output_file)],
                     check=True,
                 )
                 wav_file.unlink()
 
             write_tags(output_file, _track_tags(metadata, number, total))
     finally:
-        if temp_dir.exists():
-            for item in temp_dir.iterdir():
-                item.unlink()
-            temp_dir.rmdir()
+        shutil.rmtree(temp_dir, ignore_errors=True)

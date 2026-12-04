@@ -85,6 +85,10 @@ If several editions match the disc (for example different countries or reissues)
 cdripper rip --format flac --release-id 68c27a13-97a9-3614-b482-5e6e780bd230
 ```
 
+`--read-offset` corrects for your drive's read offset, a fixed number of samples every drive reads early or late. Look your drive up in [AccurateRip's drive list](http://www.accuraterip.com/driveoffsets.htm) and pass the number shown, for example `--read-offset 6` for an LG GH24NSC0 or `--read-offset 48` for an Optiarc AD-7270H. You can't hear the difference, but without it rips won't match AccurateRip's checksums. The default is 0 (no correction).
+
+Each rip uses its own temporary folder inside the output folder (named `_tmp-…`, removed afterwards), so two drives can rip into the same library at the same time.
+
 MP3s are encoded with variable bitrate, `--mp3-quality 2` (~190 kbps) by default; `0` is the best quality (~245 kbps) and `9` the smallest files.
 
 `--artist`, `--album` and `--year` override what the lookup found (`--artist` applies to every track, even on a compilation). Skip the lookup entirely with `--no-lookup` (the default is `--lookup`):
