@@ -11,9 +11,10 @@ folders (optionally matching them with AcoustID fingerprints).
 - Tests: `tests/`, with saved MusicBrainz responses in `tests/fixtures/`
 
 ## Environment
-- Python 3.11+ (3.11 is end of life 2027-10-31; raise the minimum then, in README,
+- Python 3.12+ (3.12 is end of life 2028-10-31; raise the minimum then, in README,
   `pyproject.toml`, the guard in `src/cd_ripper/__init__.py`, ruff `target-version`
-  and the CI matrix together)
+  the CI matrix and the main ruleset's required checks together; tag a last release first,
+  as v0.2.0 was for 3.11)
 - System tools: `cdparanoia`, `ffmpeg`, `libdiscid`, `fpcalc` (Chromaprint)
 - Runtime pins: `requirements.txt` (pip constraints); dev tools pinned in the `dev` extra
 

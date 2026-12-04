@@ -2,7 +2,7 @@
 
 ## Workflow
 
-- Work on a branch and open a pull request into `main`. `main` is protected: changes need a code-owner review and all checks (tests on Python 3.11-3.13, lint, CodeQL, pip-audit, dependency review) must pass.
+- Work on a branch and open a pull request into `main`. `main` is protected: changes need a code-owner review and all checks (tests on Python 3.12-3.13, lint, CodeQL, pip-audit, dependency review) must pass.
 - History is linear: pull requests are squash-merged (or rebased), not merged with a merge commit.
 - Dependabot opens weekly pull requests for the pinned dependencies and GitHub Actions.
 
