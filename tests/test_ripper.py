@@ -196,3 +196,23 @@ def test_external_tools_get_absolute_paths(tmp_path, monkeypatch):
     ffmpeg = commands[1]
     assert Path(ffmpeg[3]).is_absolute() and Path(ffmpeg[-1]).is_absolute()
     assert (tmp_path / "-out" / "01.flac").exists()
+
+
+def test_gap_before_track_one_is_not_ripped_as_a_track(tmp_path, monkeypatch):
+    """Real discs can start track 1 a few sectors in; cdparanoia saves that gap as track00."""
+    commands = []
+
+    def run(cmd, check, cwd=None):
+        commands.append(cmd)
+        for n in (0, 1, 2):  # what cdparanoia -B writes when given no span
+            _write_silent_wav(Path(cwd) / f"track{n:02d}.cdda.wav")
+
+    monkeypatch.setattr(ripper.subprocess, "run", run)
+    monkeypatch.setattr(ripper, "_check_tool", lambda name: None)
+
+    ripper.rip_cd("/dev/cdrom", tmp_path, "wav", {"tracks": {}})
+
+    assert commands[0][-1] == "1-"
+    assert sorted(p.name for p in tmp_path.glob("*.wav")) == ["01.wav", "02.wav"]
+    assert _tags(tmp_path / "01.wav")["TRCK"] == "1/2"
+    assert not (tmp_path / "_tmp").exists()
