@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to cd-ripper. Versions follow [semantic versioning](https://semver.org); while the version is 0.x, minor releases may change behaviour.
+
+## [0.2.0] - 2026-12-04
+
+**The last release that runs on Python 3.11.** Later releases need Python 3.12 or newer. If you're on Debian 12, a 32-bit PC or anything else stuck on Python 3.11, install this release:
+
+```bash
+python -m pip install "cd-ripper[musicbrainz] @ git+https://github.com/arguingbananas/cdaudio@v0.2.0"
+```
+
+### Added
+- `rip` identifies the disc on MusicBrainz by its disc ID and tags every track (title, artist, album artist, album, year, track and disc number), naming files `NN - Title` (`D-NN - Title` for multi-disc sets) in `Artist/Album/`. When several editions match it asks which one, or takes `--release-id`. (#8)
+- `rip --read-offset N` corrects for the drive's read offset, so rips can match AccurateRip. (#19)
+- `rip --mp3-quality 0-9` for variable-bitrate MP3 (default 2, about 190 kbps). (#11)
+- `cdripper verify` checks a rip against the AccurateRip database, including other pressings of the same CD. Needs the new `verify` extra (numpy). (#20)
+- `cdripper sync` copies new and changed music to a player such as an iPod running Rockbox. It only adds and updates, never deletes. (#18)
+- `organize` reads WAV tags, searches subfolders and keeps disc numbers. (#10)
+- The AcoustID key can come from the `ACOUSTID_API_KEY` environment variable. (#13)
+
+### Changed
+- `organize` reports every move and skip, ends with a summary, and exits with code 1 if anything was skipped. (#9)
+- Each rip uses its own temporary folder, so two drives can rip into the same library at once; ffmpeg output is quiet. (#19)
+- Runtime dependencies are pinned in `requirements.txt`, and the dev tools in the `dev` extra. (#13)
+
+### Fixed
+- Tags can no longer create folders outside the target, or folders other systems can't handle (e.g. `AC/DC`, `..`, `:`). (#7)
+- `organize` never overwrites an existing file. (#9)
+- `organize --auto-release` tags MP3s (it silently failed before), and only applies the matched album to tracks on that album. (#9)
+- `rip` no longer saves the gap before track 1 as an extra "track 0", which also miscounted the tracks. (#17)
+
+### Security
+- AcoustID lookups use HTTPS; the library default sent the API key in plain HTTP. (#13)
+- File names starting with `-` can't be mistaken for options by ffmpeg or fpcalc. (#13)
+
+## [0.1.0] - 2026-06-05
+
+First version: `rip` (cdparanoia, with optional FLAC or MP3 via ffmpeg) and `organize` (by tags, or with AcoustID and MusicBrainz via `--auto-release`).
+
+[0.2.0]: https://github.com/arguingbananas/cdaudio/releases/tag/v0.2.0
+[0.1.0]: https://github.com/arguingbananas/cdaudio/commit/aac1f27
