@@ -6,6 +6,7 @@ import click
 from cd_ripper.metadata import DiscLookupUnavailable, Release, lookup_releases, read_disc
 from cd_ripper.organizer import OrganizeError, organize_rips
 from cd_ripper.ripper import DEFAULT_MP3_QUALITY, rip_cd
+from cd_ripper.sync import SyncError, sync_library
 
 
 @click.group()
@@ -158,6 +159,30 @@ def organize(source_dir, auto_release, acoustid_key):
         click.echo("Skipped files were left where they were:", err=True)
         for path, reason in report.skipped:
             click.echo(f"  {path.name}: {reason}", err=True)
+        sys.exit(1)
+
+
+@main.command()
+@click.argument("library", type=click.Path(exists=True, file_okay=False))
+@click.argument("destination", type=click.Path(file_okay=False))
+@click.option("--dry-run", is_flag=True, help="List what would be copied, without copying.")
+def sync(library, destination, dry_run):
+    """Copy new and changed music from LIBRARY to DESTINATION.
+
+    DESTINATION is usually a folder on a music player, such as the Music folder on an
+    iPod running Rockbox. Sync only adds and updates: nothing on DESTINATION is ever
+    deleted. It checks free space first, and the exit code is 1 if any file failed.
+    """
+    try:
+        report = sync_library(Path(library), Path(destination), dry_run=dry_run, log=click.echo)
+    except SyncError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    click.echo(("Dry run: " if dry_run else "") + report.summary())
+    if not report.ok:
+        click.echo("Files that failed to copy:", err=True)
+        for path, reason in report.failed:
+            click.echo(f"  {path.as_posix()}: {reason}", err=True)
         sys.exit(1)
 
 

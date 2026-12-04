@@ -25,7 +25,8 @@ It is for people who want to back up their own CD collection as properly tagged 
 - Rip an audio CD into WAV, FLAC, or MP3 files.
 - Identify the disc on MusicBrainz by its disc ID, then tag and name every track (`01 - Title.flac`) and file it under `Artist/Album/`.
 - Organize ripped tracks into artist/album folders using metadata.
-- Simple CLI interface with `rip` and `organize` commands.
+- Sync new music to a player such as an iPod running Rockbox (add-only; never deletes).
+- Simple CLI interface with `rip`, `organize` and `sync` commands.
 
 ## Requirements
 
@@ -118,6 +119,19 @@ Note: `--auto-release` requires network access and an AcoustID API key. The proj
 [project.scripts]
 cdripper = "cd_ripper.cli:main"
 ```
+
+## Sync to a music player
+
+Copy new and changed music from your library to a player, such as an iPod running [Rockbox](https://www.rockbox.org):
+
+```bash
+cdripper sync ./rips "/media/$USER/IPOD/Music" --dry-run   # see what would be copied
+cdripper sync ./rips "/media/$USER/IPOD/Music"
+```
+
+Sync only adds and updates; it never deletes anything on the player. It copies audio files (FLAC, MP3, WAV) and cover images as they are, keeping the `Artist/Album/` layout, and skips hidden files and folders starting with `_` (such as a rip still in progress). A file is updated when its size differs or the library copy is newer, so tag fixes reach the player too. Free space is checked before anything is copied, and each file is copied under a temporary name and then renamed, so pulling the cable mid-sync never leaves a half-copied track looking complete. The exit code is 1 if any file failed to copy.
+
+To sync automatically whenever the player is plugged in, run this command from a udev rule or a desktop automount hook on your own machine.
 
 ## Ideas
 

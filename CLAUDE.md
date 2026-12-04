@@ -6,7 +6,8 @@ cd-ripper (`cdripper`) is a Python CLI that rips audio CDs to tagged FLAC, MP3 o
 folders (optionally matching them with AcoustID fingerprints).
 
 - Code: `src/cd_ripper/` (`cli.py` commands, `ripper.py` rip, `organizer.py` organize,
-  `metadata.py` MusicBrainz disc lookup, `tags.py` tag read/write, `paths.py` safe names)
+  `metadata.py` MusicBrainz disc lookup, `tags.py` tag read/write, `paths.py` safe names,
+  `sync.py` add-only copy to a player)
 - Tests: `tests/`, with saved MusicBrainz responses in `tests/fixtures/`
 
 ## Environment
@@ -34,7 +35,7 @@ folders (optionally matching them with AcoustID fingerprints).
 - AcoustID is free for non-commercial use only (about 3 requests/second); MusicBrainz is
   rate-limited to 1 request/second by musicbrainzngs and needs the user agent set.
 - Never overwrite existing files in organize; never build paths from tags without
-  `safe_path_component`.
+  `safe_path_component`. `sync` never deletes anything on the destination.
 - Work on a branch and open a PR into `main` (protected, linear history, squash merge).
   Commits written with AI assistance carry a `Co-Authored-By:` trailer.
 - See CONTRIBUTING.md for workflow and SECURITY.md for the threat model.
