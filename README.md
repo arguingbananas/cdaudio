@@ -25,6 +25,7 @@ It is for people who want to back up their own CD collection as properly tagged 
 - Rip an audio CD into WAV, FLAC, or MP3 files.
 - Identify the disc on MusicBrainz by its disc ID, then tag and name every track (`01 - Title.flac`) and file it under `Artist/Album/`.
 - Organize ripped tracks into artist/album folders using metadata.
+- Verify rips against the AccurateRip database.
 - Sync new music to a player such as an iPod running Rockbox (add-only; never deletes).
 - Simple CLI interface with `rip`, `organize` and `sync` commands.
 
@@ -124,6 +125,19 @@ Note: `--auto-release` requires network access and an AcoustID API key. The proj
 cdripper = "cd_ripper.cli:main"
 ```
 
+## Verify rips against AccurateRip
+
+Check that every track was read exactly as other people's drives read the same CD, using the [AccurateRip](http://www.accuraterip.com) database. Put the original CD back in the drive and point `verify` at the album folder:
+
+```bash
+python -m pip install -e ".[verify]"    # adds numpy
+cdripper verify "./rips/Artist/Album" --drive /dev/sr0
+```
+
+Each track is reported as **accurately ripped** (with AccurateRip's confidence: how many other rips agree), **matches a different pressing** (the same audio on a CD pressed at a slightly different position, found by searching up to 10,000 samples either way), **can't be checked** (the first or last track of a different pressing, which can't be shifted without audio from beyond the disc), or **no match**. The exit code is 0 when every track is verified, 1 when any isn't, and 2 when AccurateRip doesn't know the disc. Use `--disc N` for one disc of a multi-disc album folder.
+
+Rips must have been made with the drive's `--read-offset`, or nothing will match. Only the disc's ID, computed from its track layout, is sent to AccurateRip, over plain HTTP (the database is only served that way); no audio or personal data leaves the machine.
+
 ## Sync to a music player
 
 Copy new and changed music from your library to a player, such as an iPod running [Rockbox](https://www.rockbox.org):
@@ -152,7 +166,7 @@ python -m cd_ripper.cli --help
 Install with the development tools (pytest, ruff, pip-audit; the runtime dependencies are pinned in `requirements.txt`), then run the checks CI runs:
 
 ```bash
-python -m pip install -c requirements.txt -e ".[musicbrainz,dev]"
+python -m pip install -c requirements.txt -e ".[musicbrainz,dev,verify]"
 ruff check .
 ruff format --check .      # `ruff format .` fixes formatting
 pytest
@@ -180,10 +194,11 @@ cd-ripper is released under the [MIT License](LICENSE). It is built on the proje
 | [audioread](https://github.com/beetbox/audioread) | pyacoustid dependency | MIT |
 | [requests](https://github.com/psf/requests), [urllib3](https://github.com/urllib3/urllib3), [idna](https://github.com/kjd/idna), [charset-normalizer](https://github.com/jawah/charset_normalizer) | HTTP, via pyacoustid | Apache-2.0, MIT, BSD-3-Clause, MIT |
 | [certifi](https://github.com/certifi/python-certifi) | HTTPS certificates | MPL-2.0 |
+| [NumPy](https://github.com/numpy/numpy) | AccurateRip checksums (`verify`) | BSD-3-Clause (bundled parts: 0BSD, MIT, Zlib, CC0-1.0) |
 | [pytest](https://github.com/pytest-dev/pytest), [ruff](https://github.com/astral-sh/ruff), [pip-audit](https://github.com/pypa/pip-audit) | development only | MIT, MIT, Apache-2.0 |
 | [setuptools](https://pypi.org/project/setuptools/) | build backend | see the project |
 | [cdparanoia](https://www.xiph.org/paranoia/), [FFmpeg](https://ffmpeg.org), [Chromaprint](https://acoustid.org/chromaprint) | ripping, encoding, fingerprinting | run as separate programs and not bundled; see each project (FFmpeg: LGPL-2.1+, with some optional GPL-2+ parts) |
 
-Python package licenses are taken from each package's own license file at the pinned versions. Online services: [MusicBrainz](https://musicbrainz.org) (its core data is CC0, see the [data license](https://musicbrainz.org/doc/About/Data_License)) and [AcoustID](https://acoustid.org) (free for non-commercial use, see its [terms](https://acoustid.org/webservice)).
+Python package licenses are taken from each package's own license file at the pinned versions. Online services: [MusicBrainz](https://musicbrainz.org) (its core data is CC0, see the [data license](https://musicbrainz.org/doc/About/Data_License)) [AcoustID](https://acoustid.org) (free for non-commercial use, see its [terms](https://acoustid.org/webservice)) and [AccurateRip](http://www.accuraterip.com) (used by `verify`; it publishes no terms for third-party lookups that we could find, so it is queried the same way other open-source rippers such as whipper do).
 
 **About mutagen:** it is GPL-2.0-or-later, while cd-ripper is MIT. cd-ripper only depends on it and does not include it. If you distribute a bundled build that contains mutagen, that bundle must follow the GPL.

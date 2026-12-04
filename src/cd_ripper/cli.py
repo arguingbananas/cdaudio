@@ -3,10 +3,12 @@ from pathlib import Path
 
 import click
 
+from cd_ripper.accuraterip import VerifyUnavailable, parse_toc, verify_tracks
 from cd_ripper.metadata import DiscLookupUnavailable, Release, lookup_releases, read_disc
 from cd_ripper.organizer import OrganizeError, organize_rips
 from cd_ripper.ripper import DEFAULT_MP3_QUALITY, rip_cd
 from cd_ripper.sync import SyncError, sync_library
+from cd_ripper.tags import read_tags
 
 
 @click.group()
@@ -206,6 +208,54 @@ def sync(library, destination, dry_run):
         click.echo("Files that failed to copy:", err=True)
         for path, reason in report.failed:
             click.echo(f"  {path.as_posix()}: {reason}", err=True)
+        sys.exit(1)
+
+
+def _album_tracks(folder: Path, disc: int | None) -> list[Path]:
+    """The album's tracks for one disc, ordered by their track-number tags."""
+    found = []
+    for path in sorted(folder.iterdir()):
+        if path.suffix.lower() not in {".flac", ".wav", ".mp3"} or path.name.startswith("."):
+            continue
+        tags = read_tags(path) or {}
+        track = (tags.get("tracknumber") or "").split("/")[0]
+        if not track.isdigit():
+            raise click.ClickException(f"{path.name} has no track number tag")
+        disc_no = (tags.get("discnumber") or "1").split("/")[0]
+        found.append((int(disc_no) if disc_no.isdigit() else 1, int(track), path))
+    discs = sorted({d for d, _, _ in found})
+    if disc is None:
+        if len(discs) > 1:
+            raise click.ClickException(
+                f"{folder.name} holds discs {', '.join(map(str, discs))}; choose one with --disc"
+            )
+        disc = discs[0] if discs else 1
+    return [path for d, _, path in sorted(found) if d == disc]
+
+
+@main.command()
+@click.argument("album", type=click.Path(exists=True, file_okay=False))
+@click.option("--drive", default="/dev/cdrom", help="Drive holding the original CD.")
+@click.option("--disc", type=int, default=None, help="Disc number, for a multi-disc album.")
+def verify(album, drive, disc):
+    """Check a ripped ALBUM folder against the AccurateRip database.
+
+    Put the original CD in the drive: its table of contents identifies the disc. Only the
+    disc ID is sent to AccurateRip. Rips must have been made with the drive's
+    --read-offset. Exit code 0 means every track is verified, 1 that some aren't, and 2
+    that AccurateRip doesn't know the disc.
+    """
+    files = _album_tracks(Path(album), disc)
+    try:
+        offsets, leadout = parse_toc(read_disc(drive).toc)
+        report = verify_tracks(offsets, leadout, files, log=click.echo)
+    except (DiscLookupUnavailable, VerifyUnavailable, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    click.echo(report.summary())
+    if not report.in_database:
+        sys.exit(2)
+    if not report.ok:
         sys.exit(1)
 
 

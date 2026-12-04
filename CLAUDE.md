@@ -7,7 +7,7 @@ folders (optionally matching them with AcoustID fingerprints).
 
 - Code: `src/cd_ripper/` (`cli.py` commands, `ripper.py` rip, `organizer.py` organize,
   `metadata.py` MusicBrainz disc lookup, `tags.py` tag read/write, `paths.py` safe names,
-  `sync.py` add-only copy to a player)
+  `sync.py` add-only copy to a player, `accuraterip.py` AccurateRip disc IDs and checksums)
 - Tests: `tests/`, with saved MusicBrainz responses in `tests/fixtures/`
 
 ## Environment
@@ -18,7 +18,7 @@ folders (optionally matching them with AcoustID fingerprints).
 - Runtime pins: `requirements.txt` (pip constraints); dev tools pinned in the `dev` extra
 
 ## Commands
-    python -m pip install -c requirements.txt -e ".[musicbrainz,dev]"
+    python -m pip install -c requirements.txt -e ".[musicbrainz,dev,verify]"
     pytest                     # full suite, about a second; test_cli_help is the smoke test
     ruff check .
     ruff format --check .      # ruff format . to fix
@@ -30,7 +30,7 @@ folders (optionally matching them with AcoustID fingerprints).
 - Never put secrets, API keys or personal data in code, logs, tests, commits or PRs.
   Commits use the author's GitHub no-reply address.
 - Don't put chat or session URLs, machine names or local paths in commits, PRs or files.
-- Tests must never call MusicBrainz, AcoustID or any other live service: use the
+- Tests must never call MusicBrainz, AcoustID, AccurateRip or any other live service: use the
   fixtures or fakes. Ask before contacting a live service during development.
 - AcoustID is free for non-commercial use only (about 3 requests/second); MusicBrainz is
   rate-limited to 1 request/second by musicbrainzngs and needs the user agent set.

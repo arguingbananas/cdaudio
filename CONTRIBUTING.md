@@ -9,7 +9,7 @@
 ## Before you push
 
 ```bash
-python -m pip install -c requirements.txt -e ".[musicbrainz,dev]"
+python -m pip install -c requirements.txt -e ".[musicbrainz,dev,verify]"
 ruff check .
 ruff format --check .
 pytest
