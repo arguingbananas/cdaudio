@@ -42,10 +42,10 @@ folders (optionally matching them with AcoustID fingerprints).
 
 ## Required files
 README.md, LICENSE, SECURITY.md, CONTRIBUTING.md, CLAUDE.md, pyproject.toml,
-requirements.txt, .github/workflows/, .github/dependabot.yml
+requirements.txt, CHANGELOG.md, .github/workflows/, .github/dependabot.yml
 
 ## Optional (not present)
-CHANGELOG, CODE_OF_CONDUCT, issue/PR templates, coverage reporting.
+CODE_OF_CONDUCT, issue/PR templates, coverage reporting.
 
 ## Definition of done
 - `pytest` passes (and from a fresh clone if the build or docs changed)
