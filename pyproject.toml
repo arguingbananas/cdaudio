@@ -17,6 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 musicbrainz = ["pyacoustid>=1.3", "musicbrainzngs>=0.7", "discid>=1.2"]
+verify = ["numpy>=1.26"]
 # Tools are pinned exactly so a new release can't change what CI accepts; Dependabot proposes bumps.
 dev = ["pytest>=7.0", "ruff==0.17.6", "pip-audit==2.10.1"]
 

@@ -22,4 +22,4 @@ This is a small project looked after by one person, so replies may take a few da
 
 ## Data the tool sends
 
-Disc IDs go to MusicBrainz (`rip`), and audio fingerprints go to AcoustID and recording IDs to MusicBrainz (`organize --auto-release`). Nothing else is sent and nothing is stored beyond the files you create.
+Disc IDs go to MusicBrainz (`rip`) and to AccurateRip (`verify`, over plain HTTP: the database is only served that way, and only the disc ID is sent), and audio fingerprints go to AcoustID and recording IDs to MusicBrainz (`organize --auto-release`). Nothing else is sent and nothing is stored beyond the files you create.
