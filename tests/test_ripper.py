@@ -72,7 +72,7 @@ def test_rip_names_tags_and_files_tracks_from_the_release(tmp_path, fake_cdparan
         "TDRC": "2007",
         "TRCK": "1/3",
     }
-    assert not (tmp_path / "_tmp").exists()
+    assert not any(p.name.startswith("_tmp") for p in tmp_path.iterdir())
 
 
 def test_artist_override_applies_to_every_track(tmp_path, fake_cdparanoia):
@@ -171,8 +171,14 @@ def test_ffmpeg_gets_the_encoder_settings(tmp_path, monkeypatch, format, quality
     ripper.rip_cd("/dev/cdrom", tmp_path, format, {"tracks": {}}, **kwargs)
 
     ffmpeg = commands[1]
-    assert ffmpeg[:4] == ["ffmpeg", "-y", "-i", ffmpeg[3]]
-    assert ffmpeg[4:-1] == encoder_args
+    i = ffmpeg.index("-i")
+    assert ffmpeg[0] == "ffmpeg" and "-y" in ffmpeg[:i]
+    assert ffmpeg[ffmpeg.index("-loglevel") : ffmpeg.index("-loglevel") + 2] == [
+        "-loglevel",
+        "error",
+    ]
+    assert "-nostats" in ffmpeg[:i] and "-hide_banner" in ffmpeg[:i]
+    assert ffmpeg[i + 2 : -1] == encoder_args
     assert ffmpeg[-1] == str(tmp_path / f"01.{format}")
 
 
@@ -194,7 +200,8 @@ def test_external_tools_get_absolute_paths(tmp_path, monkeypatch):
     ripper.rip_cd("/dev/cdrom", Path("-out"), "flac", {"tracks": {}})
 
     ffmpeg = commands[1]
-    assert Path(ffmpeg[3]).is_absolute() and Path(ffmpeg[-1]).is_absolute()
+    source = ffmpeg[ffmpeg.index("-i") + 1]
+    assert Path(source).is_absolute() and Path(ffmpeg[-1]).is_absolute()
     assert (tmp_path / "-out" / "01.flac").exists()
 
 
@@ -215,4 +222,55 @@ def test_gap_before_track_one_is_not_ripped_as_a_track(tmp_path, monkeypatch):
     assert commands[0][-1] == "1-"
     assert sorted(p.name for p in tmp_path.glob("*.wav")) == ["01.wav", "02.wav"]
     assert _tags(tmp_path / "01.wav")["TRCK"] == "1/2"
-    assert not (tmp_path / "_tmp").exists()
+    assert not any(p.name.startswith("_tmp") for p in tmp_path.iterdir())
+
+
+def _recording_cdparanoia(monkeypatch, commands, temp_dirs):
+    def run(cmd, check, cwd=None):
+        commands.append(cmd)
+        if cmd[0] == "cdparanoia":
+            temp_dirs.append(Path(cwd))
+            _write_silent_wav(Path(cwd) / "track01.cdda.wav")
+
+    monkeypatch.setattr(ripper.subprocess, "run", run)
+    monkeypatch.setattr(ripper, "_check_tool", lambda name: None)
+
+
+def test_read_offset_is_passed_to_cdparanoia(tmp_path, monkeypatch):
+    commands, temp_dirs = [], []
+    _recording_cdparanoia(monkeypatch, commands, temp_dirs)
+
+    ripper.rip_cd("/dev/sr1", tmp_path / "a", "wav", {"tracks": {}}, read_offset=48)
+    ripper.rip_cd("/dev/sr1", tmp_path / "b", "wav", {"tracks": {}}, read_offset=-6)
+    ripper.rip_cd("/dev/sr1", tmp_path / "c", "wav", {"tracks": {}})
+
+    assert commands[0] == ["cdparanoia", "-B", "-d", "/dev/sr1", "-O", "48", "1-"]
+    assert commands[1] == ["cdparanoia", "-B", "-d", "/dev/sr1", "-O", "-6", "1-"]
+    assert commands[2] == ["cdparanoia", "-B", "-d", "/dev/sr1", "1-"]
+
+
+def test_each_rip_gets_its_own_temp_folder_and_cleans_it_up(tmp_path, monkeypatch):
+    commands, temp_dirs = [], []
+    _recording_cdparanoia(monkeypatch, commands, temp_dirs)
+
+    ripper.rip_cd("/dev/sr0", tmp_path, "wav", {"artist": "A", "album": "One", "tracks": {}})
+    ripper.rip_cd("/dev/sr1", tmp_path, "wav", {"artist": "B", "album": "Two", "tracks": {}})
+
+    assert len(set(temp_dirs)) == 2
+    assert all(d.parent == tmp_path.resolve() and d.name.startswith("_tmp-") for d in temp_dirs)
+    assert not any(p.name.startswith("_tmp") for p in tmp_path.iterdir())
+    assert (tmp_path / "A" / "One" / "01.wav").exists()
+    assert (tmp_path / "B" / "Two" / "01.wav").exists()
+
+
+def test_temp_folder_is_removed_even_when_the_rip_fails(tmp_path, monkeypatch):
+    def run(cmd, check, cwd=None):
+        _write_silent_wav(Path(cwd) / "track01.cdda.wav")
+        raise subprocess.CalledProcessError(1, cmd)
+
+    monkeypatch.setattr(ripper.subprocess, "run", run)
+    monkeypatch.setattr(ripper, "_check_tool", lambda name: None)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        ripper.rip_cd("/dev/sr0", tmp_path, "wav", {"tracks": {}})
+    assert list(tmp_path.iterdir()) == []

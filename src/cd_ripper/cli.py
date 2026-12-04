@@ -33,6 +33,17 @@ def main():
 @click.option("--year", default="", help="Release year; overrides the disc lookup.")
 @click.option("--genre", default="", help="Genre for metadata tags.")
 @click.option(
+    "--read-offset",
+    default=0,
+    show_default=True,
+    type=click.IntRange(-10000, 10000),
+    help=(
+        "Drive read offset in samples, from AccurateRip's drive list "
+        "(e.g. 6 for an LG GH24NSC0). Makes rips match AccurateRip; it doesn't change "
+        "how they sound."
+    ),
+)
+@click.option(
     "--mp3-quality",
     default=DEFAULT_MP3_QUALITY,
     show_default=True,
@@ -49,7 +60,19 @@ def main():
     default="",
     help="MusicBrainz release ID to use when several editions match the disc.",
 )
-def rip(drive, output_dir, format, artist, album, year, genre, mp3_quality, lookup, release_id):
+def rip(
+    drive,
+    output_dir,
+    format,
+    artist,
+    album,
+    year,
+    genre,
+    read_offset,
+    mp3_quality,
+    lookup,
+    release_id,
+):
     """Rip an audio CD and save tracks.
 
     By default the disc is identified on MusicBrainz first, so tracks are tagged and
@@ -73,7 +96,7 @@ def rip(drive, output_dir, format, artist, album, year, genre, mp3_quality, look
     }
 
     click.echo(f"Ripping CD from {drive} into {output_path} as {format.upper()}")
-    rip_cd(drive, output_path, format, metadata, mp3_quality=mp3_quality)
+    rip_cd(drive, output_path, format, metadata, mp3_quality=mp3_quality, read_offset=read_offset)
     click.echo("Rip completed.")
 
 
