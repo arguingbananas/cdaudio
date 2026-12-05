@@ -4,6 +4,7 @@ from pathlib import Path
 import click
 
 from cd_ripper.accuraterip import VerifyUnavailable, parse_toc, verify_tracks
+from cd_ripper.drives import config_path, drive_name, load_offsets, lookup_offset, save_offset
 from cd_ripper.metadata import DiscLookupUnavailable, Release, lookup_releases, read_disc
 from cd_ripper.organizer import OrganizeError, organize_rips
 from cd_ripper.ripper import DEFAULT_MP3_QUALITY, rip_cd
@@ -36,12 +37,13 @@ def main():
 @click.option("--genre", default="", help="Genre for metadata tags.")
 @click.option(
     "--read-offset",
-    default=0,
+    default="auto",
     show_default=True,
-    type=click.IntRange(-10000, 10000),
+    callback=lambda ctx, param, value: _parse_offset(value),
     help=(
-        "Drive read offset in samples, from AccurateRip's drive list "
-        "(e.g. 6 for an LG GH24NSC0). Makes rips match AccurateRip; it doesn't change "
+        "Drive read offset in samples, from AccurateRip's drive list (e.g. 6 for an LG "
+        "GH24NSC0), or 'auto' to use the offset stored for this drive with "
+        "`cdripper drive-offset --set`. Makes rips match AccurateRip; it doesn't change "
         "how they sound."
     ),
 )
@@ -83,6 +85,8 @@ def rip(
     """
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
+    if read_offset is None:
+        read_offset = _auto_offset(drive)
 
     release = _find_release(drive, release_id.strip()) if lookup else None
 
@@ -100,6 +104,39 @@ def rip(
     click.echo(f"Ripping CD from {drive} into {output_path} as {format.upper()}")
     rip_cd(drive, output_path, format, metadata, mp3_quality=mp3_quality, read_offset=read_offset)
     click.echo("Rip completed.")
+
+
+OFFSET_LIMIT = 10000
+
+
+def _parse_offset(value: str) -> int | None:
+    """None for "auto", otherwise the offset as a whole number of samples."""
+    if str(value).strip().lower() == "auto":
+        return None
+    try:
+        offset = int(value)
+    except ValueError:
+        raise click.BadParameter(f"{value!r} is not 'auto' or a whole number") from None
+    if abs(offset) > OFFSET_LIMIT:
+        raise click.BadParameter(f"{offset} is outside -{OFFSET_LIMIT}..{OFFSET_LIMIT}")
+    return offset
+
+
+def _auto_offset(drive: str) -> int:
+    """The read offset stored for the drive at `drive`, or 0 with a warning."""
+    try:
+        name, offset = lookup_offset(drive)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if offset is None:
+        click.echo(
+            f"No read offset stored for {name or drive}, so rips won't match AccurateRip. "
+            f"Set it with: cdripper drive-offset --drive {drive} --set N",
+            err=True,
+        )
+        return 0
+    click.echo(f"Read offset {offset:+d} for {name}")
+    return offset
 
 
 def _is_interactive() -> bool:
@@ -257,6 +294,38 @@ def verify(album, drive, disc):
         sys.exit(2)
     if not report.ok:
         sys.exit(1)
+
+
+@main.command("drive-offset")
+@click.option("--drive", default="/dev/cdrom", help="CD drive to identify.")
+@click.option(
+    "--set",
+    "new_offset",
+    type=click.IntRange(-OFFSET_LIMIT, OFFSET_LIMIT),
+    default=None,
+    help="Store this read offset for the drive (find it in AccurateRip's drive list).",
+)
+def drive_offset(drive, new_offset):
+    """Show or set the read offset `rip` uses for a drive.
+
+    Offsets are stored per drive model in ~/.config/cd-ripper/drives.toml, so
+    `rip --read-offset auto` (the default) picks the right one for each drive.
+    """
+    name = drive_name(drive)
+    if name is None:
+        raise click.ClickException(f"can't identify the drive at {drive}")
+    if new_offset is not None:
+        path = save_offset(name, new_offset)
+        click.echo(f"Stored read offset {new_offset:+d} for {name} in {path}")
+        return
+    try:
+        offset = load_offsets().get(name)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if offset is None:
+        click.echo(f"{name}: no read offset stored ({config_path()})")
+    else:
+        click.echo(f"{name}: read offset {offset:+d}")
 
 
 if __name__ == "__main__":

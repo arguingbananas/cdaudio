@@ -86,7 +86,14 @@ If several editions match the disc (for example different countries or reissues)
 cdripper rip --format flac --release-id 68c27a13-97a9-3614-b482-5e6e780bd230
 ```
 
-`--read-offset` corrects for your drive's read offset, a fixed number of samples every drive reads early or late. Look your drive up in [AccurateRip's drive list](http://www.accuraterip.com/driveoffsets.htm) and pass the number shown, for example `--read-offset 6` for an LG GH24NSC0 or `--read-offset 48` for an Optiarc AD-7270H. You can't hear the difference, but without it rips won't match AccurateRip's checksums. The default is 0 (no correction).
+`rip` corrects for your drive's **read offset**, a fixed number of samples every drive reads early or late. You can't hear the difference, but without it rips won't match AccurateRip's checksums. Store each drive's offset once, from [AccurateRip's drive list](http://www.accuraterip.com/driveoffsets.htm):
+
+```bash
+cdripper drive-offset --drive /dev/sr0             # shows the drive's model and stored offset
+cdripper drive-offset --drive /dev/sr0 --set 6     # e.g. 6 for an LG GH24NSC0, 48 for an Optiarc AD-7270H
+```
+
+From then on `rip` uses it automatically (`--read-offset auto`, the default) and prints which offset it applied. For a drive with no stored offset it warns and rips without correction. Offsets are kept per drive model in `~/.config/cd-ripper/drives.toml` (honouring `XDG_CONFIG_HOME`). `--read-offset N` overrides the stored value for one rip.
 
 Each rip uses its own temporary folder inside the output folder (named `_tmp-…`, removed afterwards), so two drives can rip into the same library at the same time.
 
