@@ -31,7 +31,7 @@ It is for people who want to back up their own CD collection as properly tagged 
 
 ## Requirements
 
-- Python 3.12+ (3.12 reaches end of life on 2028-10-31). On Python 3.11 (for example Debian 12, or a 32-bit PC), install release [v0.2.0](https://github.com/arguingbananas/cdaudio/releases/tag/v0.2.0), the last one that supports it: `python -m pip install "cd-ripper[musicbrainz] @ git+https://github.com/arguingbananas/cdaudio@v0.2.0"`
+- Python 3.12+ (3.12 reaches end of life on 2028-10-31). On Python 3.11 (for example Debian 12, or a 32-bit PC), install release [v0.2.1](https://github.com/arguingbananas/cdaudio/releases/tag/v0.2.1), the final one that supports it (with this verify): `python -m pip install "cd-ripper[musicbrainz] @ git+https://github.com/arguingbananas/cdaudio@v0.2.1"`
 - Linux is what it is developed and tested on. The macOS install notes below are untested.
 - `cdparanoia` for ripping audio CDs
 - `ffmpeg` for FLAC and MP3 output (not needed for WAV)
