@@ -244,9 +244,9 @@ def test_read_offset_is_passed_to_cdparanoia(tmp_path, monkeypatch):
     ripper.rip_cd("/dev/sr1", tmp_path / "b", "wav", {"tracks": {}}, read_offset=-6)
     ripper.rip_cd("/dev/sr1", tmp_path / "c", "wav", {"tracks": {}})
 
-    assert commands[0] == ["cdparanoia", "-B", "-d", "/dev/sr1", "-O", "48", "1-"]
-    assert commands[1] == ["cdparanoia", "-B", "-d", "/dev/sr1", "-O", "-6", "1-"]
-    assert commands[2] == ["cdparanoia", "-B", "-d", "/dev/sr1", "1-"]
+    assert commands[0] == ["cdparanoia", "-B", "-e", "-d", "/dev/sr1", "-O", "48", "1-"]
+    assert commands[1] == ["cdparanoia", "-B", "-e", "-d", "/dev/sr1", "-O", "-6", "1-"]
+    assert commands[2] == ["cdparanoia", "-B", "-e", "-d", "/dev/sr1", "1-"]
 
 
 def test_each_rip_gets_its_own_temp_folder_and_cleans_it_up(tmp_path, monkeypatch):

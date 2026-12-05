@@ -6,6 +6,7 @@ from click.testing import CliRunner
 from cd_ripper import cli
 from cd_ripper.cli import main
 from cd_ripper.metadata import Disc, DiscLookupUnavailable, Release, Track
+from cd_ripper.ripper import TrackProgress
 
 
 def test_cli_help():
@@ -38,10 +39,18 @@ def rip_env(monkeypatch, tmp_path):
             raise state["lookup_error"]
         return state["releases"]
 
-    def rip_cd(drive, output_dir, format, metadata, mp3_quality, read_offset=0):
+    def rip_cd(drive, output_dir, format, metadata, mp3_quality, read_offset=0, progress=None):
         state["ripped"] = metadata
         state["read_offset"] = read_offset
-        return [Path(output_dir) / "01.flac", Path(output_dir) / "02.flac"]
+        files = [Path(output_dir) / "01.flac", Path(output_dir) / "02.flac"]
+        if progress:  # what a real rip reports, so the display is exercised too
+            for n in range(1, len(files) + 1):
+                t = TrackProgress(n, 0, last_sector=75 * 60 - 1, read_seconds=12)
+                progress("start", t)
+                progress("read", t)
+            for n, f in enumerate(files, start=1):
+                progress("encoded", TrackProgress(n, 0, output=f))
+        return files
 
     monkeypatch.setattr(cli, "read_disc", lambda drive: Disc("disc-id-", "1 2 1000 150 500", 2))
     monkeypatch.setattr(cli, "lookup_releases", lookup)
@@ -162,7 +171,9 @@ def test_rip_passes_mp3_quality_and_rejects_out_of_range(rip_env, monkeypatch):
     monkeypatch.setattr(
         cli,
         "rip_cd",
-        lambda drive, out, fmt, meta, mp3_quality, read_offset=0: seen.update(q=mp3_quality),
+        lambda drive, out, fmt, meta, mp3_quality, read_offset=0, progress=None: seen.update(
+            q=mp3_quality
+        ),
     )
     assert _rip(rip_env, "--no-lookup", "--format", "mp3", "--mp3-quality", "0").exit_code == 0
     assert seen == {"q": 0}
