@@ -2,6 +2,10 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
+from collections import Counter, deque
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from cd_ripper.paths import UNKNOWN_ALBUM, UNKNOWN_ARTIST, safe_path_component, sanitize_title
@@ -68,6 +72,142 @@ def _output_name(number: int, title: str | None, format: str, disc_prefix: str =
 DEFAULT_MP3_QUALITY = 2
 _FFMPEG_QUIET = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats"]
 
+# cdparanoia -B -e writes machine-readable progress to stderr: one header for the whole
+# span, an "outputting to trackNN.cdda.wav" line as each track begins, and
+# "##: <code> [<event>] @ <position>" lines, where position counts 16-bit words from the
+# start of the disc. Track positions come from `cdparanoia -Q` (see parse_toc_query).
+_CDP_TRACK = re.compile(r"outputting to track(\d+)\.cdda\.wav")
+_CDP_EVENT = re.compile(r"^##: \d+ \[([^\]]+)\] @ (\d+)")
+# "  3.    20005 [04:26.55]    42985 [09:33.10]    no   no  2": number, length, begin
+_CDP_TOC_ROW = re.compile(r"^\s*(\d+)\.\s+(\d+) \[[^\]]*\]\s+(\d+) \[")
+_WORDS_PER_SECTOR = 1176
+SECTORS_PER_SECOND = 75
+# Event names as cdparanoia reports them. Corrections are fixes it made by itself;
+# problems may have left audible damage.
+CORRECTIONS = {"jitter", "correction", "drift", "backoff", "dropped", "duped"}
+PROBLEMS = {"scratch", "scratch repair", "skip", "transport error", "cache error"}
+
+
+@dataclass
+class TrackProgress:
+    """How reading (and then encoding) one track is going."""
+
+    number: int
+    first_sector: int
+    last_sector: int | None = None
+    fraction: float = 0.0
+    corrections: int = 0
+    problems: Counter = field(default_factory=Counter)
+    started: float = 0.0
+    read_seconds: float = 0.0
+    output: Path | None = None
+
+    @property
+    def length_seconds(self) -> float:
+        if self.last_sector is None:
+            return 0.0
+        return (self.last_sector - self.first_sector + 1) / SECTORS_PER_SECOND
+
+
+ProgressCallback = Callable[[str, TrackProgress], None]
+
+
+def parse_toc_query(text: str) -> dict[int, tuple[int, int]]:
+    """Track number -> (first sector, length in sectors), from `cdparanoia -Q` output."""
+    return {
+        int(m[1]): (int(m[3]), int(m[2]))
+        for line in text.splitlines()
+        if (m := _CDP_TOC_ROW.match(line))
+    }
+
+
+def _query_toc(device: str) -> dict[int, tuple[int, int]]:
+    """The disc's track layout, or {} if it can't be read (progress then has no percentages)."""
+    try:
+        result = subprocess.run(
+            ["cdparanoia", "-Q", "-d", device], capture_output=True, text=True, errors="replace"
+        )
+    except OSError:
+        return {}
+    return parse_toc_query(result.stderr + result.stdout)
+
+
+class ReadProgress:
+    """Turns cdparanoia -B -e output into progress events.
+
+    Events: "start" (a track begins), "update" (its read fraction grew by 1% or more)
+    and "read" (it finished, with its corrections and problems counted). `toc` maps track
+    numbers to (first sector, length); without it there are no percentages.
+    """
+
+    def __init__(
+        self, emit: ProgressCallback | None = None, toc: dict[int, tuple[int, int]] | None = None
+    ):
+        self.emit = emit or (lambda event, track: None)
+        self.toc = toc or {}
+        self.tracks: list[TrackProgress] = []
+        self.current: TrackProgress | None = None
+        self.tail: deque[str] = deque(maxlen=15)
+
+    def feed(self, line: str):
+        line = line.rstrip("\n")
+        if not line.startswith("##:") and line.strip():
+            self.tail.append(line)
+        if match := _CDP_TRACK.search(line):
+            self.finish()
+            number = int(match[1])
+            first, length = self.toc.get(number, (0, 0))
+            track = TrackProgress(
+                number, first, first + length - 1 if length else None, started=time.monotonic()
+            )
+            self.current = track
+            self.tracks.append(track)
+            self.emit("start", track)
+            return
+        track = self.current
+        if track is None:
+            return
+        if match := _CDP_EVENT.match(line):
+            name, position = match[1], int(match[2])
+            if name in CORRECTIONS:
+                track.corrections += 1
+            elif name in PROBLEMS:
+                track.problems[name] += 1
+            elif name == "read" and track.last_sector is not None:
+                span = max(track.last_sector - track.first_sector + 1, 1)
+                sector = position // _WORDS_PER_SECTOR
+                fraction = min(max((sector - track.first_sector) / span, 0.0), 1.0)
+                if fraction - track.fraction >= 0.01:
+                    track.fraction = fraction
+                    self.emit("update", track)
+
+    def finish(self):
+        """Mark the current track as read (called when the next one starts, or at the end)."""
+        if self.current is not None:
+            self.current.fraction = 1.0
+            self.current.read_seconds = time.monotonic() - self.current.started
+            self.emit("read", self.current)
+            self.current = None
+
+
+def _run_cdparanoia(cmd: list[str], cwd: Path, on_line: Callable[[str], None]):
+    """Run cdparanoia with its progress going to `on_line` instead of the terminal."""
+    with subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        errors="replace",
+    ) as process:
+        tail: deque[str] = deque(maxlen=15)
+        for line in process.stderr:
+            if not line.startswith("##:") and line.strip():
+                tail.append(line.rstrip())
+            on_line(line)
+    if process.returncode != 0:
+        raise subprocess.CalledProcessError(process.returncode, cmd, stderr="\n".join(tail))
+
 
 def rip_cd(
     device: str,
@@ -76,6 +216,7 @@ def rip_cd(
     metadata: dict,
     mp3_quality: int = DEFAULT_MP3_QUALITY,
     read_offset: int = 0,
+    progress: ProgressCallback | None = None,
 ):
     """Rip every audio track on the disc into `output_dir`, tagged from `metadata`.
 
@@ -111,9 +252,12 @@ def rip_cd(
         # -O applies the drive's read offset (in samples, as listed by AccurateRip), so the
         # audio lines up exactly with other people's rips of the same disc.
         offset_args = ["-O", str(read_offset)] if read_offset else []
-        subprocess.run(
-            ["cdparanoia", "-B", "-d", device, *offset_args, "1-"], check=True, cwd=temp_dir
+        reading = ReadProgress(progress, _query_toc(device) if progress else None)
+        _run_cdparanoia(
+            ["cdparanoia", "-B", "-e", "-d", device, *offset_args, "1-"], temp_dir, reading.feed
         )
+        reading.finish()
+        by_number = {t.number: t for t in reading.tracks}
         numbered = [
             (_track_number(wav_file, index), wav_file)
             for index, wav_file in enumerate(sorted(temp_dir.glob("*.wav")), start=1)
@@ -143,6 +287,10 @@ def rip_cd(
 
             write_tags(output_file, _track_tags(metadata, number, total))
             written.append(output_file)
+            if progress:
+                done = by_number.get(number) or TrackProgress(number, 0)
+                done.output = output_file
+                progress("encoded", done)
         return written
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)

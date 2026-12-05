@@ -7,7 +7,7 @@ from cd_ripper.accuraterip import VerifyUnavailable, parse_toc, verify_tracks
 from cd_ripper.drives import config_path, drive_name, load_offsets, lookup_offset, save_offset
 from cd_ripper.metadata import DiscLookupUnavailable, Release, lookup_releases, read_disc
 from cd_ripper.organizer import OrganizeError, organize_rips
-from cd_ripper.ripper import DEFAULT_MP3_QUALITY, rip_cd
+from cd_ripper.ripper import DEFAULT_MP3_QUALITY, TrackProgress, rip_cd
 from cd_ripper.sync import SyncError, sync_library
 from cd_ripper.tags import read_tags
 
@@ -116,9 +116,18 @@ def rip(
     }
 
     click.echo(f"Ripping CD from {drive} into {output_path} as {format.upper()}")
+    titles = {n: t.title for n, t in metadata["tracks"].items()}
+    display = RipDisplay(titles, format, live=_stdout_is_terminal())
     files = rip_cd(
-        drive, output_path, format, metadata, mp3_quality=mp3_quality, read_offset=read_offset
+        drive,
+        output_path,
+        format,
+        metadata,
+        mp3_quality=mp3_quality,
+        read_offset=read_offset,
+        progress=display,
     )
+    display.finish()
     click.echo("Rip completed.")
     if verify:
         _verify_rip(drive, files, read_offset)
@@ -177,6 +186,87 @@ def _auto_offset(drive: str) -> int:
         return 0
     click.echo(f"Read offset {offset:+d} for {name}")
     return offset
+
+
+def _stdout_is_terminal() -> bool:
+    return sys.stdout.isatty()
+
+
+def _clock(seconds: float) -> str:
+    seconds = round(seconds)
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+class RipDisplay:
+    """Shows rip progress: a live line per track on a terminal, then a summary line each.
+
+    Without a terminal (a log or a pipe) only the summary lines are printed.
+    """
+
+    TITLE_WIDTH = 38
+
+    def __init__(self, titles: dict[int, str], format: str, live: bool):
+        self.titles = titles
+        self.format = format
+        self.live = live
+        self.read = 0
+        self.encoded = 0
+        self.with_problems = 0
+        self._width = 0
+
+    def __call__(self, event: str, track: TrackProgress):
+        if event in ("start", "update"):
+            if self.live:
+                self._overwrite(
+                    f"  {track.number:02d}  {self._title(track)}  {track.fraction:4.0%}"
+                )
+        elif event == "read":
+            self.read += 1
+            self._clear()
+            click.echo(self._summary(track))
+        elif event == "encoded":
+            self.encoded += 1
+            if self.live and self.format != "wav":
+                self._overwrite(f"  Encoding to {self.format.upper()}: {self.encoded}/{self.read}")
+
+    def finish(self):
+        self._clear()
+        if self.format != "wav" and self.encoded:
+            click.echo(f"Encoded {self.encoded} track(s) to {self.format.upper()}.")
+        if self.with_problems:
+            click.echo(
+                f"{self.with_problems} track(s) had read problems (marked !). "
+                "Clean the disc and rip again, or check the rip with --verify."
+            )
+
+    def _title(self, track: TrackProgress) -> str:
+        title = self.titles.get(track.number) or f"Track {track.number}"
+        width = self.TITLE_WIDTH
+        return title[: width - 1] + "…" if len(title) > width else title.ljust(width)
+
+    def _summary(self, track: TrackProgress) -> str:
+        mark = "!" if track.problems else "✓"
+        length = f"  {_clock(track.length_seconds)}" if track.length_seconds else ""
+        text = (
+            f"  {mark} {track.number:02d}  {self._title(track)}{length}"
+            f"  read in {_clock(track.read_seconds)}"
+        )
+        if track.corrections:
+            plural = "" if track.corrections == 1 else "s"
+            text += f", {track.corrections} correction{plural}"
+        if track.problems:
+            self.with_problems += 1
+            text += "  " + ", ".join(f"{n} {name}" for name, n in sorted(track.problems.items()))
+        return text
+
+    def _overwrite(self, text: str):
+        click.echo("\r" + text + " " * max(self._width - len(text), 0), nl=False)
+        self._width = len(text)
+
+    def _clear(self):
+        if self._width:
+            click.echo("\r" + " " * self._width + "\r", nl=False)
+            self._width = 0
 
 
 def _is_interactive() -> bool:
