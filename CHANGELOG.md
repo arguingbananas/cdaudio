@@ -5,6 +5,7 @@ All notable changes to cd-ripper. Versions follow [semantic versioning](https://
 ## [Unreleased]
 
 ### Changed
+- `verify` no longer needs numpy: without it, checksums are computed in pure Python (identical results, several times slower), so verifying works where numpy can't be installed, such as 32-bit x86. The `verify` extra still installs numpy for speed.
 - `verify` (and `rip --verify`) streams each track instead of loading the whole disc: peak memory on a 64-minute disc fell from 3.3 GB to under 70 MB, so it now fits on machines with little RAM. Results are unchanged.
 
 ## [0.3.0] - 2026-12-04
