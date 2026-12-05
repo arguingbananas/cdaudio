@@ -55,6 +55,14 @@ def main():
     help="MP3 variable-bitrate quality: 0 is best (~245 kbps), 2 is ~190 kbps, 9 is smallest.",
 )
 @click.option(
+    "--verify",
+    is_flag=True,
+    help=(
+        "After ripping, check the rip against AccurateRip (FLAC or WAV only; needs the "
+        "'verify' extra). Exit code 0 only if every track is verified."
+    ),
+)
+@click.option(
     "--lookup/--no-lookup",
     default=True,
     help="Look the disc up on MusicBrainz by its disc ID (default: on).",
@@ -76,6 +84,7 @@ def rip(
     mp3_quality,
     lookup,
     release_id,
+    verify,
 ):
     """Rip an audio CD and save tracks.
 
@@ -83,6 +92,11 @@ def rip(
     named (NN - Title) and filed under Artist/Album. If several editions match you are
     asked to pick one, or pass --release-id.
     """
+    if verify and format == "mp3":
+        raise click.BadParameter(
+            "MP3 can't be verified (lossy audio never matches); use flac or wav",
+            param_hint="--verify",
+        )
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
     if read_offset is None:
@@ -102,8 +116,34 @@ def rip(
     }
 
     click.echo(f"Ripping CD from {drive} into {output_path} as {format.upper()}")
-    rip_cd(drive, output_path, format, metadata, mp3_quality=mp3_quality, read_offset=read_offset)
+    files = rip_cd(
+        drive, output_path, format, metadata, mp3_quality=mp3_quality, read_offset=read_offset
+    )
     click.echo("Rip completed.")
+    if verify:
+        _verify_rip(drive, files, read_offset)
+
+
+def _verify_rip(drive: str, files: list[Path], read_offset: int):
+    """Check a fresh rip against AccurateRip, then exit 0 (verified), 1 or 2 (unknown disc)."""
+    if read_offset == 0:
+        click.echo(
+            "Warning: no read offset was applied, so tracks are unlikely to match "
+            "(see cdripper drive-offset).",
+            err=True,
+        )
+    click.echo("Verifying against AccurateRip...")
+    try:
+        offsets, leadout = parse_toc(read_disc(drive).toc)
+        report = verify_tracks(offsets, leadout, files, log=click.echo)
+    except (DiscLookupUnavailable, VerifyUnavailable, ValueError) as exc:
+        click.echo(f"Couldn't verify the rip: {exc}", err=True)
+        sys.exit(1)
+    click.echo(report.summary())
+    if not report.in_database:
+        sys.exit(2)
+    if not report.ok:
+        sys.exit(1)
 
 
 OFFSET_LIMIT = 10000

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from click.testing import CliRunner
 
@@ -39,8 +41,9 @@ def rip_env(monkeypatch, tmp_path):
     def rip_cd(drive, output_dir, format, metadata, mp3_quality, read_offset=0):
         state["ripped"] = metadata
         state["read_offset"] = read_offset
+        return [Path(output_dir) / "01.flac", Path(output_dir) / "02.flac"]
 
-    monkeypatch.setattr(cli, "read_disc", lambda drive: Disc("disc-id-", "toc", 2))
+    monkeypatch.setattr(cli, "read_disc", lambda drive: Disc("disc-id-", "1 2 1000 150 500", 2))
     monkeypatch.setattr(cli, "lookup_releases", lookup)
     monkeypatch.setattr(cli, "rip_cd", rip_cd)
     monkeypatch.setattr(cli, "_is_interactive", lambda: state["interactive"])
@@ -218,3 +221,76 @@ def test_rip_rejects_bad_offsets(rip_env, bad):
     result = _rip(rip_env, "--no-lookup", "--read-offset", bad)
     assert result.exit_code == 2
     assert rip_env["ripped"] is None
+
+
+def _fake_verify(monkeypatch, state, **report):
+    """Replace AccurateRip verification with a canned report, recording its inputs."""
+    from types import SimpleNamespace
+
+    def verify_tracks(offsets, leadout, files, log):
+        state["verified"] = (offsets, leadout, [f.name for f in files])
+        if "raise" in report:
+            raise report["raise"]
+        log("  track  1: accurately ripped (confidence 9)")
+        return SimpleNamespace(
+            ok=report.get("ok", True),
+            in_database=report.get("in_database", True),
+            summary=lambda: report.get("summary", "2 of 2 tracks accurately ripped."),
+        )
+
+    monkeypatch.setattr(cli, "verify_tracks", verify_tracks)
+
+
+def test_rip_verify_success(rip_env, monkeypatch):
+    rip_env["stored"] = 6
+    _fake_verify(monkeypatch, rip_env)
+
+    result = _rip(rip_env, "--no-lookup", "--format", "flac", "--verify")
+
+    assert result.exit_code == 0, result.output
+    assert rip_env["verified"] == ([150, 500], 1000, ["01.flac", "02.flac"])
+    assert "Verifying against AccurateRip..." in result.output
+    assert result.output.rstrip().endswith("2 of 2 tracks accurately ripped.")
+    assert "no read offset was applied" not in result.output
+
+
+@pytest.mark.parametrize(
+    ("report", "code"),
+    [({"ok": False}, 1), ({"ok": False, "in_database": False}, 2)],
+)
+def test_rip_verify_failure_exit_codes(rip_env, monkeypatch, report, code):
+    rip_env["stored"] = 6
+    _fake_verify(monkeypatch, rip_env, **report)
+    result = _rip(rip_env, "--no-lookup", "--verify")
+    assert result.exit_code == code, result.output
+    assert rip_env["ripped"] is not None  # the rip itself is kept
+
+
+def test_rip_verify_reports_when_it_cannot_run(rip_env, monkeypatch):
+    from cd_ripper.accuraterip import VerifyUnavailable
+
+    rip_env["stored"] = 6
+    _fake_verify(monkeypatch, rip_env, **{"raise": VerifyUnavailable("needs numpy")})
+    result = _rip(rip_env, "--no-lookup", "--verify")
+    assert result.exit_code == 1
+    assert "Couldn't verify the rip: needs numpy" in result.output
+
+
+def test_rip_verify_warns_without_a_read_offset(rip_env, monkeypatch):
+    _fake_verify(monkeypatch, rip_env)
+    result = _rip(rip_env, "--no-lookup", "--verify")
+    assert "no read offset was applied" in result.output
+
+
+def test_rip_verify_refuses_mp3_before_ripping(rip_env, monkeypatch):
+    _fake_verify(monkeypatch, rip_env)
+    result = _rip(rip_env, "--no-lookup", "--format", "mp3", "--verify")
+    assert result.exit_code == 2
+    assert "MP3 can't be verified" in result.output
+    assert rip_env["ripped"] is None
+
+
+def test_rip_without_verify_does_not_verify(rip_env, monkeypatch):
+    _fake_verify(monkeypatch, rip_env)
+    assert _rip(rip_env, "--no-lookup").exit_code == 0
+    assert "verified" not in rip_env

@@ -143,7 +143,9 @@ cdripper verify "./rips/Artist/Album" --drive /dev/sr0
 
 Each track is reported as **accurately ripped** (with AccurateRip's confidence: how many other rips agree), **matches a different pressing** (the same audio on a CD pressed at a slightly different position, found by searching up to 10,000 samples either way), **can't be checked** (the first or last track of a different pressing, which can't be shifted without audio from beyond the disc), or **no match**. The exit code is 0 when every track is verified, 1 when any isn't, and 2 when AccurateRip doesn't know the disc. Use `--disc N` for one disc of a multi-disc album folder.
 
-Rips must have been made with the drive's `--read-offset`, or nothing will match. Only the disc's ID, computed from its track layout, is sent to AccurateRip, over plain HTTP (the database is only served that way); no audio or personal data leaves the machine.
+To verify straight after ripping, add `--verify` to `rip` (FLAC or WAV only; an MP3 never matches): `cdripper rip --format flac --verify`. It uses the disc still in the drive and exits with the same codes as `verify`, so a script can tell a bad rip from a good one.
+
+Rips must have been made with the drive's read offset (see `drive-offset` above), or nothing will match. Only the disc's ID, computed from its track layout, is sent to AccurateRip, over plain HTTP (the database is only served that way); no audio or personal data leaves the machine.
 
 ## Sync to a music player
 

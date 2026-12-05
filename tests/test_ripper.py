@@ -274,3 +274,13 @@ def test_temp_folder_is_removed_even_when_the_rip_fails(tmp_path, monkeypatch):
     with pytest.raises(subprocess.CalledProcessError):
         ripper.rip_cd("/dev/sr0", tmp_path, "wav", {"tracks": {}})
     assert list(tmp_path.iterdir()) == []
+
+
+def test_rip_returns_the_files_in_track_order(tmp_path, fake_cdparanoia):
+    files = ripper.rip_cd("/dev/cdrom", tmp_path, "wav", _metadata())
+    assert [f.name for f in files] == [
+        "01 - Grace Kelly.wav",
+        "02 - WhatEver.wav",
+        "03 - Lost Cause.wav",
+    ]
+    assert all(f.exists() for f in files)

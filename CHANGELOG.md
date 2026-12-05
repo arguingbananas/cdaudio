@@ -6,6 +6,7 @@ All notable changes to cd-ripper. Versions follow [semantic versioning](https://
 
 ### Added
 - `rip` picks each drive's read offset automatically (`--read-offset auto`, now the default) from offsets stored with the new `cdripper drive-offset --set N`, kept per drive model in `~/.config/cd-ripper/drives.toml`.
+- `rip --verify` checks the rip against AccurateRip straight after ripping (FLAC or WAV), and exits 0 only if every track is verified.
 
 ### Changed
 - Requires Python 3.12 or newer. Python 3.11 users: install [0.2.0], the last release that supports it.
