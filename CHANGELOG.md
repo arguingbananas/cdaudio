@@ -4,13 +4,15 @@ All notable changes to cd-ripper. Versions follow [semantic versioning](https://
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
 ### Added
-- `rip` picks each drive's read offset automatically (`--read-offset auto`, now the default) from offsets stored with the new `cdripper drive-offset --set N`, kept per drive model in `~/.config/cd-ripper/drives.toml`.
-- `rip --verify` checks the rip against AccurateRip straight after ripping (FLAC or WAV), and exits 0 only if every track is verified.
-- `rip` shows its own per-track progress instead of cdparanoia's output: a live percentage per track on a terminal, then a summary line with the track's length, read time, and any corrections or read problems cdparanoia reported (problem tracks are marked `!`). In logs and pipes only the summary lines are printed.
+- `rip` picks each drive's read offset automatically (`--read-offset auto`, now the default) from offsets stored with the new `cdripper drive-offset --set N`, kept per drive model in `~/.config/cd-ripper/drives.toml`. (#24)
+- `rip --verify` checks the rip against AccurateRip straight after ripping (FLAC or WAV), and exits 0 only if every track is verified. (#25)
+- `rip` shows its own per-track progress instead of cdparanoia's output: a live percentage per track on a terminal, then a summary line with the track's length, read time, and any corrections or read problems cdparanoia reported (problem tracks are marked `!`). In logs and pipes only the summary lines are printed. (#26)
 
 ### Changed
-- Requires Python 3.12 or newer. Python 3.11 users: install [0.2.0], the last release that supports it.
+- Requires Python 3.12 or newer. Python 3.11 users: install [0.2.0], the last release that supports it. (#22)
 
 ## [0.2.0] - 2026-12-04
 
@@ -48,5 +50,7 @@ python -m pip install "cd-ripper[musicbrainz] @ git+https://github.com/arguingba
 
 First version: `rip` (cdparanoia, with optional FLAC or MP3 via ffmpeg) and `organize` (by tags, or with AcoustID and MusicBrainz via `--auto-release`).
 
+[Unreleased]: https://github.com/arguingbananas/cdaudio/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/arguingbananas/cdaudio/releases/tag/v0.3.0
 [0.2.0]: https://github.com/arguingbananas/cdaudio/releases/tag/v0.2.0
 [0.1.0]: https://github.com/arguingbananas/cdaudio/commit/aac1f27
