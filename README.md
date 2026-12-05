@@ -130,9 +130,10 @@ cdripper = "cd_ripper.cli:main"
 Check that every track was read exactly as other people's drives read the same CD, using the [AccurateRip](http://www.accuraterip.com) database. Put the original CD back in the drive and point `verify` at the album folder:
 
 ```bash
-python -m pip install -e ".[verify]"    # adds numpy
 cdripper verify "./rips/Artist/Album" --drive /dev/sr0
 ```
+
+`verify` needs only ffmpeg. Installing numpy (`python -m pip install -e ".[verify]"`) makes it several times faster; without it the checksums are computed in pure Python (about 3 seconds per 5-minute track on a recent PC), which also works on machines numpy no longer supports, such as 32-bit x86. Memory use stays small either way.
 
 Each track is reported as **accurately ripped** (with AccurateRip's confidence: how many other rips agree), **matches a different pressing** (the same audio on a CD pressed at a slightly different position, found by searching up to 10,000 samples either way), **can't be checked** (the first or last track of a different pressing, which can't be shifted without audio from beyond the disc), or **no match**. The exit code is 0 when every track is verified, 1 when any isn't, and 2 when AccurateRip doesn't know the disc. Use `--disc N` for one disc of a multi-disc album folder.
 
@@ -194,7 +195,7 @@ cd-ripper is released under the [MIT License](LICENSE). It is built on the proje
 | [audioread](https://github.com/beetbox/audioread) | pyacoustid dependency | MIT |
 | [requests](https://github.com/psf/requests), [urllib3](https://github.com/urllib3/urllib3), [idna](https://github.com/kjd/idna), [charset-normalizer](https://github.com/jawah/charset_normalizer) | HTTP, via pyacoustid | Apache-2.0, MIT, BSD-3-Clause, MIT |
 | [certifi](https://github.com/certifi/python-certifi) | HTTPS certificates | MPL-2.0 |
-| [NumPy](https://github.com/numpy/numpy) | AccurateRip checksums (`verify`) | BSD-3-Clause (bundled parts: 0BSD, MIT, Zlib, CC0-1.0) |
+| [NumPy](https://github.com/numpy/numpy) | Faster AccurateRip checksums (`verify`, optional) | BSD-3-Clause (bundled parts: 0BSD, MIT, Zlib, CC0-1.0) |
 | [pytest](https://github.com/pytest-dev/pytest), [ruff](https://github.com/astral-sh/ruff), [pip-audit](https://github.com/pypa/pip-audit) | development only | MIT, MIT, Apache-2.0 |
 | [setuptools](https://pypi.org/project/setuptools/) | build backend | see the project |
 | [cdparanoia](https://www.xiph.org/paranoia/), [FFmpeg](https://ffmpeg.org), [Chromaprint](https://acoustid.org/chromaprint) | ripping, encoding, fingerprinting | run as separate programs and not bundled; see each project (FFmpeg: LGPL-2.1+, with some optional GPL-2+ parts) |

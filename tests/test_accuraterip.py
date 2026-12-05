@@ -2,28 +2,41 @@ import random
 import struct
 import sys
 import wave
+from array import array
+from itertools import accumulate
 from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
 
-np = pytest.importorskip("numpy", reason="verify needs numpy: pip install 'cd-ripper[verify]'")
-
-from cd_ripper import accuraterip, cli  # noqa: E402
-from cd_ripper.accuraterip import (  # noqa: E402
+from cd_ripper import accuraterip, cli
+from cd_ripper.accuraterip import (
     DiscId,
-    VerifyUnavailable,
     disc_id,
-    find_pressing_shift,
     freedb_id,
     parse_entries,
     parse_toc,
     track_checksums,
     verify_tracks,
 )
-from cd_ripper.cli import main  # noqa: E402
-from cd_ripper.metadata import Disc  # noqa: E402
-from cd_ripper.tags import write_tags  # noqa: E402
+from cd_ripper.cli import main
+from cd_ripper.metadata import Disc
+from cd_ripper.tags import write_tags
+
+U32 = accuraterip._U32
+
+
+@pytest.fixture(autouse=True, params=["python", "numpy"])
+def sums(request, monkeypatch):
+    """Run every test with the pure-Python checksums and again with numpy's."""
+    if request.param == "numpy":
+        pytest.importorskip("numpy", reason="the numpy path needs the verify extra")
+        chosen = accuraterip._numpy_sums
+    else:
+        chosen = accuraterip._python_sums
+    monkeypatch.setattr(accuraterip, "_pick_sums", lambda: chosen)
+    return chosen
+
 
 # Tables of contents of two real CDs, and the IDs AccurateRip recognised them by.
 MOZART_TOC = "1 10 288182 182 23657 45632 85982 108407 130532 158057 181157 211907 250457"
@@ -85,25 +98,45 @@ def _reference(frames, first, last):
 def test_checksums_match_the_reference_algorithm(first, last):
     rng = random.Random(7)  # noqa: S311 - reproducible test data, not cryptography
     samples = [rng.getrandbits(32) for _ in range(7000)]
-    frames = np.array(samples, dtype=np.uint64)
-    assert track_checksums(frames, first, last) == _reference(samples, first, last)
+    assert track_checksums(array(U32, samples), first, last) == _reference(samples, first, last)
+
+
+def test_both_ways_of_summing_agree():
+    np = pytest.importorskip("numpy")  # noqa: F841 - only needed by _numpy_sums
+    frames = _frames(5000, 9)
+    for start, stop, mult in ((0, 5000, 1), (17, 4000, 2939), (0, 0, 1), (100, 101, 10**8)):
+        python = accuraterip._python_sums(frames[start:stop], mult)
+        fast = accuraterip._numpy_sums(frames[start:stop], mult)
+        assert fast[0] == python[0] & (2**64 - 1)  # numpy's first sum wraps at 2^64
+        assert fast[1:] == python[1:]
+
+
+def test_without_numpy_verify_uses_pure_python(monkeypatch):
+    monkeypatch.undo()  # the real _pick_sums
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    assert accuraterip._pick_sums() is accuraterip._python_sums
 
 
 def _frames(count, seed):
-    return np.random.default_rng(seed).integers(0, 2**32, size=count, dtype=np.uint64)
+    rng = random.Random(seed)  # noqa: S311 - reproducible test data, not cryptography
+    return array(U32, [rng.getrandbits(32) for _ in range(count)])
 
 
-@pytest.mark.parametrize("shift", [-1234, -1, 0, 37, 4179])
-def test_find_pressing_shift(shift):
-    everything = _frames(30000, 1)
-    start, length = 10000, 8000
-    target, _ = track_checksums(everything[start + shift : start + shift + length], False, False)
-    assert find_pressing_shift(everything, start, length, {target}, search=5000) == shift
-
-
-def test_find_pressing_shift_reports_none_when_absent():
-    everything = _frames(30000, 2)
-    assert find_pressing_shift(everything, 10000, 8000, {123456}, search=500) is None
+def _whole_disc_shift(everything, start, length, wanted, search):
+    """The original whole-disc pressing search, kept as the yardstick for the streaming one.
+    Recomputes every window with numpy (pure Python would take minutes)."""
+    np = pytest.importorskip("numpy")
+    frames = np.frombuffer(everything, dtype=np.uint32).astype(np.uint64)
+    mult = np.arange(1, length + 1, dtype=np.uint64)
+    lo = max(start - search, 0)
+    hi = min(start + search, len(everything) - length)
+    if hi < lo:
+        return None
+    for pos in range(lo, hi + 1):
+        v1 = int((frames[pos : pos + length] * mult).sum(dtype=np.uint64)) & 0xFFFFFFFF
+        if v1 in wanted:
+            return pos - start
+    return None
 
 
 def _disc(lengths, seed=3):
@@ -116,10 +149,17 @@ def _disc(lengths, seed=3):
     return tracks, offsets, pos
 
 
-def _patch_decode(monkeypatch, tracks):
+def _patch_decode(monkeypatch, tracks, chunk=777):
+    """Feed each fake track to verify in odd-sized chunks, as decode_chunks would."""
     files = [Path(f"/rip/{i + 1:02d}.flac") for i in range(len(tracks))]
     by_path = dict(zip(files, tracks, strict=True))
-    monkeypatch.setattr(accuraterip, "decode", lambda path: by_path[path])
+
+    def decode_chunks(path, chunk_frames):
+        frames = by_path[path]
+        for i in range(0, len(frames), chunk):
+            yield frames[i : i + chunk]
+
+    monkeypatch.setattr(accuraterip, "decode_chunks", decode_chunks)
     return files
 
 
@@ -127,7 +167,7 @@ def test_verify_accurate_and_different_pressing(monkeypatch):
     lengths = [588 * 20, 588 * 30, 588 * 20]
     tracks, offsets, leadout = _disc(lengths)
     files = _patch_decode(monkeypatch, tracks)
-    everything = np.concatenate(tracks)
+    everything = sum(tracks, array(U32))
     sums = [track_checksums(t, i == 0, i == 2) for i, t in enumerate(tracks)]
     # Track 2 is only known from a pressing whose audio sits 100 samples later.
     shifted, _ = track_checksums(everything[588 * 20 + 100 : 588 * 50 + 100], False, False)
@@ -174,10 +214,15 @@ def test_verify_needs_one_file_per_track(monkeypatch):
         verify_tracks(offsets, leadout, [Path("/rip/01.flac")], fetch=lambda d: [])
 
 
-def test_verify_without_numpy_explains_how_to_install(monkeypatch):
-    monkeypatch.setitem(sys.modules, "numpy", None)
-    with pytest.raises(VerifyUnavailable, match=r"cd-ripper\[verify\]"):
-        verify_tracks([150], 1000, [Path("/x.flac")], fetch=lambda d: [])
+def test_verify_says_when_it_runs_without_numpy(monkeypatch, sums):
+    tracks, offsets, leadout = _disc([588 * 20, 588 * 20, 588 * 20])
+    files = _patch_decode(monkeypatch, tracks)
+    lines = []
+
+    verify_tracks(offsets, leadout, files, fetch=lambda d: [[(1, 0)] * 3], log=lines.append)
+
+    hint = "numpy isn't installed, so checking takes longer (pip install 'cd-ripper[verify]')"
+    assert (hint in lines) == (sums is accuraterip._python_sums)
 
 
 # --- CLI, with real WAV files decoded by ffmpeg ---------------------------------------
@@ -188,7 +233,10 @@ def _write_wav(path: Path, frames) -> None:
         w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(44100)
-        w.writeframes(frames.astype("<u4").tobytes())
+        data = array(U32, frames)
+        if sys.byteorder == "big":
+            data.byteswap()  # WAV is little-endian
+        w.writeframes(data.tobytes())
 
 
 @pytest.fixture
@@ -239,7 +287,7 @@ def test_cli_verify_asks_which_disc_of_a_set(album):
 def test_edge_tracks_of_a_different_pressing_are_uncheckable_not_failed(monkeypatch):
     tracks, offsets, leadout = _disc([588 * 20, 588 * 30, 588 * 20])
     files = _patch_decode(monkeypatch, tracks)
-    everything = np.concatenate(tracks)
+    everything = sum(tracks, array(U32))
     shifted, _ = track_checksums(everything[588 * 20 + 100 : 588 * 50 + 100], False, False)
     entries = [[(4, 0x1), (4, shifted), (4, 0x2)]]  # edges don't match at all
     lines = []
@@ -265,3 +313,87 @@ def test_edge_tracks_count_as_failed_when_nothing_matched_a_pressing(monkeypatch
 
     assert not report.ok
     assert not any(t.uncheckable for t in report.tracks)
+
+
+# --- streaming matches the whole-disc computation ---------------------------------------
+
+LENGTHS = [588 * 9, 588 * 11, 588 * 10, 588 * 8]  # longer than the skip windows
+
+
+def _shifted_disc(shift):
+    tracks, offsets, leadout = _disc(LENGTHS, seed=21)
+    everything = sum(tracks, array(U32))
+    starts = list(accumulate([0] + LENGTHS))
+    whole = [track_checksums(t, i == 0, i == 3) for i, t in enumerate(tracks)]
+    # The database knows tracks 1 and 4 directly, and tracks 2 and 3 only at `shift`.
+    shifted = [
+        track_checksums(
+            everything[starts[i] + shift : starts[i] + shift + LENGTHS[i]], False, False
+        )[0]
+        for i in (1, 2)
+    ]
+    entries = [[(5, whole[0][1]), (5, shifted[0]), (5, shifted[1]), (5, whole[3][0])]]
+    return tracks, offsets, leadout, everything, starts, whole, shifted, entries
+
+
+@pytest.mark.parametrize("chunk", [7, 588, 777, 5000, 1 << 20])
+@pytest.mark.parametrize("shift", [-1200, -1, 1, 37, 1500])  # 0 is a direct match
+def test_streaming_matches_whole_disc(monkeypatch, chunk, shift):
+    tracks, offsets, leadout, _, _, whole, _, entries = _shifted_disc(shift)
+    files = _patch_decode(monkeypatch, tracks, chunk=chunk)
+
+    report = verify_tracks(offsets, leadout, files, fetch=lambda d: entries, search=2000)
+
+    assert [(t.v1, t.v2) for t in report.tracks] == whole
+    assert [t.pressing_shift for t in report.tracks] == [None, shift, shift, None]
+    assert report.ok
+
+
+@pytest.mark.parametrize("shift", [-1200, 37, 1500])
+def test_the_whole_disc_reference_agrees(shift):
+    _, _, _, everything, starts, _, shifted, _ = _shifted_disc(shift)
+    for i in (1, 2):
+        assert _whole_disc_shift(everything, starts[i], LENGTHS[i], {shifted[i - 1]}, 2000) == shift
+
+
+def test_streaming_reports_no_shift_when_none_matches(monkeypatch):
+    lengths = [588 * 9, 588 * 11, 588 * 9]
+    tracks, offsets, leadout = _disc(lengths, seed=5)
+    files = _patch_decode(monkeypatch, tracks, chunk=1000)
+
+    report = verify_tracks(
+        offsets, leadout, files, fetch=lambda d: [[(5, 1), (5, 2), (5, 3)]], search=300
+    )
+
+    assert report.tracks[1].pressing_shift is None
+    assert _whole_disc_shift(sum(tracks, array(U32)), lengths[0], lengths[1], {2}, 300) is None
+
+
+@pytest.mark.parametrize("track_seconds", [20, 80])
+def test_streaming_memory_does_not_grow_with_the_disc(monkeypatch, sums, track_seconds):
+    """Peak memory stays near one chunk, however long the tracks are."""
+    import tracemalloc
+
+    if sums is accuraterip._python_sums:
+        track_seconds //= 10  # tracemalloc slows pure Python a lot; still several chunks
+    n = 44100 * track_seconds
+    chunk = 1 << 16
+
+    def decode_chunks(path, chunk_frames):
+        for start in range(0, n, chunk):
+            yield array(U32, [int(path.stem)]) * min(chunk, n - start)
+
+    monkeypatch.setattr(accuraterip, "decode_chunks", decode_chunks)
+    offsets = [150 + i * (n // 588) for i in range(4)]
+    files = [Path(f"/rip/{i + 1:02d}.flac") for i in range(4)]
+
+    tracemalloc.start()
+    # Nothing matches, so the pressing search runs too (a small window keeps it quick).
+    verify_tracks(
+        offsets, offsets[-1] + n // 588, files, fetch=lambda d: [[(1, 0)] * 4], search=1000
+    )
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    # Holding the whole disc as uint64 would take 27 or 108 MiB.
+    assert peak < 6 * 2**20, f"peak {peak / 2**20:.1f} MiB"

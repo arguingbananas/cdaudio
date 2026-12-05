@@ -2,6 +2,18 @@
 
 All notable changes to cd-ripper. Versions follow [semantic versioning](https://semver.org); while the version is 0.x, minor releases may change behaviour.
 
+## [0.2.1] - 2026-12-05
+
+**The final release for Python 3.11**, made for Debian 12, 32-bit PCs and other systems stuck on it. It brings them the newer `verify` (also coming in 0.4.0) and will get no further updates; everything else is as in 0.2.0. Later releases need Python 3.12 or newer.
+
+```bash
+python -m pip install "cd-ripper[musicbrainz] @ git+https://github.com/arguingbananas/cdaudio@v0.2.1"
+```
+
+### Changed
+- `verify` streams each track instead of loading the whole disc: peak memory on a 64-minute disc fell from 3.3 GB to under 70 MB, so it fits on machines with little RAM. Results are unchanged.
+- `verify` no longer needs numpy: without it, checksums are computed in pure Python (identical results, several times slower), so verifying works where numpy can't be installed, such as 32-bit x86. The `verify` extra still installs numpy for speed.
+
 ## [0.2.0] - 2026-12-04
 
 **The last release that runs on Python 3.11.** Later releases need Python 3.12 or newer. If you're on Debian 12, a 32-bit PC or anything else stuck on Python 3.11, install this release:
@@ -38,5 +50,6 @@ python -m pip install "cd-ripper[musicbrainz] @ git+https://github.com/arguingba
 
 First version: `rip` (cdparanoia, with optional FLAC or MP3 via ffmpeg) and `organize` (by tags, or with AcoustID and MusicBrainz via `--auto-release`).
 
+[0.2.1]: https://github.com/arguingbananas/cdaudio/releases/tag/v0.2.1
 [0.2.0]: https://github.com/arguingbananas/cdaudio/releases/tag/v0.2.0
 [0.1.0]: https://github.com/arguingbananas/cdaudio/commit/aac1f27

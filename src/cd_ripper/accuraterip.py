@@ -7,10 +7,14 @@ was read exactly as other people's drives read the same disc.
 
 import struct
 import subprocess
+import sys
 import urllib.error
 import urllib.request
+from array import array
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import repeat
+from operator import mul, rshift
 from pathlib import Path
 
 SECTOR_FRAMES = 588
@@ -20,7 +24,7 @@ DEFAULT_SEARCH = 10000  # samples either way when looking for a different pressi
 
 
 class VerifyUnavailable(RuntimeError):
-    """Verification can't run (missing numpy or ffmpeg, or AccurateRip unreachable)."""
+    """Verification can't run (missing ffmpeg, or AccurateRip unreachable)."""
 
 
 @dataclass(frozen=True)
@@ -96,65 +100,166 @@ def fetch_entries(disc: DiscId) -> list[list[tuple[int, int]]]:
         raise VerifyUnavailable(f"could not reach AccurateRip: {exc}") from exc
 
 
-def _numpy():
-    try:
-        import numpy
-    except ImportError as exc:
-        raise VerifyUnavailable("verifying needs numpy (pip install 'cd-ripper[verify]')") from exc
-    return numpy
+# Frames decoded at a time (1 MB of audio). Measured on a 64-minute disc: 2^18 peaks at
+# about 33 MB above Python itself and runs faster than larger chunks.
+CHUNK_FRAMES = 1 << 18
+_WRAP64 = (1 << 64) - 1
+# Array type code for unsigned 32-bit words: one stereo 16-bit frame each.
+_U32 = next(code for code in "IL" if array(code).itemsize == 4)
 
 
-def decode(path: Path):
-    """Decode a track to stereo 16-bit frames, one 32-bit little-endian word per frame."""
-    np = _numpy()
+def _frames() -> array:
+    return array(_U32)
+
+
+def _python_sums(frames, first_mult: int) -> tuple[int, int, int]:
+    """For multipliers m = first_mult, first_mult + 1, ... over `frames` (x), return
+    (sum of m*x, sum of (m*x >> 32), sum of x). Callers only use the first modulo 2^64.
+
+    Pure Python, so verify works where numpy can't be installed (such as 32-bit x86).
+    """
+    products = list(map(mul, frames, range(first_mult, first_mult + len(frames))))
+    return sum(products), sum(map(rshift, products, repeat(32))), sum(frames)
+
+
+def _numpy_sums(frames, first_mult: int) -> tuple[int, int, int]:
+    """The same sums as `_python_sums`, several times faster."""
+    import numpy as np
+
+    if not len(frames):
+        return 0, 0, 0
+    x = np.frombuffer(frames, dtype=np.uint32).astype(np.uint64)
+    products = x * np.arange(first_mult, first_mult + len(x), dtype=np.uint64)  # < 2^60
+    return (
+        int(products.sum(dtype=np.uint64)),
+        int((products >> np.uint64(32)).sum(dtype=np.uint64)),
+        int(x.sum(dtype=np.uint64)),
+    )
+
+
+def _pick_sums():
+    """numpy when it's installed (the `verify` extra), otherwise pure Python."""
     try:
-        raw = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(path)]
-            + ["-f", "s16le", "-acodec", "pcm_s16le", "-ac", "2", "-ar", "44100", "-"],
-            check=True,
-            capture_output=True,
-        ).stdout
+        import numpy  # noqa: F401
+    except ImportError:
+        return _python_sums
+    return _numpy_sums
+
+
+def decode_chunks(path: Path, chunk_frames: int = CHUNK_FRAMES):
+    """Decode a track in chunks of stereo 16-bit frames, one 32-bit word per frame.
+
+    Streams from ffmpeg, so a track is never held in memory whole.
+    """
+    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(path)]
+    cmd += ["-f", "s16le", "-acodec", "pcm_s16le", "-ac", "2", "-ar", "44100", "-"]
+    try:
+        process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except FileNotFoundError as exc:
         raise VerifyUnavailable("verifying needs ffmpeg to decode the tracks") from exc
-    return np.frombuffer(raw, dtype="<u4").astype(np.uint64)
+    with process:
+        leftover = b""
+        while data := process.stdout.read(chunk_frames * 4):
+            data = leftover + data
+            whole = len(data) - len(data) % 4
+            leftover = data[whole:]
+            if whole:
+                chunk = _frames()
+                chunk.frombytes(data[:whole])
+                if sys.byteorder == "big":
+                    chunk.byteswap()  # ffmpeg wrote little-endian words
+                yield chunk
+        errors = process.stderr.read().decode(errors="replace").strip()
+    if process.returncode:
+        raise VerifyUnavailable(f"ffmpeg could not decode {path.name}: {errors}")
 
 
 def track_checksums(frames, first: bool, last: bool) -> tuple[int, int]:
-    """AccurateRip v1 and v2 checksums of one track's frames."""
-    np = _numpy()
+    """AccurateRip v1 and v2 checksums of one whole track's frames (reference version;
+    `verify_tracks` streams instead)."""
     n = len(frames)
-    mult = np.arange(1, n + 1, dtype=np.uint64)
-    keep = (mult >= (SKIP_FRAMES - 1 if first else 0)) & (mult <= (n - SKIP_FRAMES if last else n))
-    product = frames[keep] * mult[keep]  # < 2^56, so exact in uint64
-    v1 = int(product.sum(dtype=np.uint64)) & MASK32
-    high = int((product >> np.uint64(32)).sum(dtype=np.uint64))
-    low = int((product & np.uint64(MASK32)).sum(dtype=np.uint64))
-    return v1, (high + low) & MASK32
+    low = SKIP_FRAMES - 1 if first else 1  # lowest multiplier counted
+    high = n - SKIP_FRAMES if last else n
+    if high < low:
+        return 0, 0
+    v1, carry, _ = _python_sums(frames[low - 1 : high], low)
+    # v2 adds each product's high and low 32-bit halves; the low halves sum to v1.
+    return v1 & MASK32, (v1 + carry) & MASK32
 
 
-def find_pressing_shift(all_frames, start: int, length: int, wanted: set[int], search: int):
-    """Shift (in samples) at which the track at `start` has a v1 checksum in `wanted`, or None.
+@dataclass
+class _Scan:
+    """What one streaming pass over a track keeps: its checksums, its first and last
+    `keep` frames, and two sums the pressing search starts from."""
 
-    Uses the running-sum identity S(d+1) = S(d) - W(d) + n * x[start+d+n], so each shift
-    costs O(1). Uint64 arithmetic wraps mod 2^64, which keeps the low 32 bits exact.
+    n: int
+    v1: int
+    v2: int
+    head: array  # first frames
+    tail: array  # last frames
+    weighted: int  # sum of (k+1) * x[k] over the track, mod 2^64
+    total: int  # sum of x[k] over the track, mod 2^64
+
+
+def _scan(chunks, first: bool, last: bool, keep: int, sums=_python_sums) -> _Scan:
+    start_mult = SKIP_FRAMES - 1 if first else 0
+    n = v1 = carry = weighted = total = 0
+    head, tail = _frames(), _frames()
+
+    for chunk in chunks:
+        # This chunk's multipliers are n+1 ... n+len(chunk). The first track's checksum
+        # leaves out those below start_mult, but the pressing search needs them all.
+        skip = min(max(start_mult - (n + 1), 0), len(chunk))
+        if skip:
+            w, _, t = sums(chunk[:skip], n + 1)
+            weighted, total = weighted + w, total + t
+        w, c, t = sums(chunk[skip:], n + 1 + skip)
+        weighted, total = (weighted + w) & _WRAP64, (total + t) & _WRAP64
+        v1, carry = (v1 + w) & _WRAP64, (carry + c) & _WRAP64
+        if len(head) < keep:
+            head += chunk[: keep - len(head)]
+        tail = (tail + chunk)[-keep:]
+        n += len(chunk)
+
+    if last:
+        # Only now is the length known: take back the last 5 sectors (multipliers above
+        # n - SKIP_FRAMES), all of which are in the kept tail.
+        tail_first = n - len(tail) + 1
+        low = max(n - SKIP_FRAMES + 1, start_mult, tail_first)
+        w, c, _ = sums(tail[low - tail_first :], low)
+        v1, carry = v1 - w, carry - c
+
+    return _Scan(n, v1 & MASK32, (v1 + carry) & MASK32, head, tail, weighted, total)
+
+
+def _search_shift(scan: _Scan, before, following, wanted: set[int], search: int, sums=_python_sums):
+    """Shift (in samples) at which a track has a v1 checksum in `wanted`, or None.
+
+    `before` holds the frames just before the track and `following` those just after it.
+    The window starts `search` frames early (as far as `before` allows) and slides
+    forward using S(d+1) = S(d) - W(d) + n * x[start+d+n], so each shift costs O(1).
+    Only edge frames are needed: the starting sums come from the streaming pass.
     """
-    np = _numpy()
-    lo = max(start - search, 0)
-    hi = min(start + search, len(all_frames) - length)
-    if hi < lo:
-        return None
-    window = all_frames[lo : lo + length]
-    s = int((window * np.arange(1, length + 1, dtype=np.uint64)).sum(dtype=np.uint64))
-    w = int(window.sum(dtype=np.uint64))
-    wrap = (1 << 64) - 1
-    for pos in range(lo, hi + 1):
+    n = scan.n
+    back, ahead = min(search, len(before)), min(search, len(following))
+    if n < max(back, ahead, 1):
+        return None  # can't happen on a real CD: tracks are at least 4 seconds long
+    lead = before[len(before) - back :]
+    last_frames = scan.tail[len(scan.tail) - back :]
+    # Window x[start-back : start-back+n] = lead + track[: n-back].
+    s = sums(lead, 1)[0] + scan.weighted + back * scan.total - sums(last_frames, n + 1)[0]
+    w = sum(lead) + scan.total - sum(last_frames)
+    s, w = s & _WRAP64, w & _WRAP64
+    leaving = lead + scan.head[:ahead]  # x[pos] for pos = start-back ...
+    arriving = last_frames + following[:ahead]  # x[pos+n]
+    for i in range(back + ahead + 1):
         if (s & MASK32) in wanted:
-            return pos - start
-        if pos == hi:
+            return i - back
+        if i == back + ahead:
             break
-        new = int(all_frames[pos + length])
-        s = (s - w + length * new) & wrap
-        w = (w - int(all_frames[pos]) + new) & wrap
+        new = arriving[i]
+        s = (s - w + n * new) & _WRAP64
+        w = (w - leaving[i] + new) & _WRAP64
     return None
 
 
@@ -211,9 +316,13 @@ def verify_tracks(
     fetch: Callable[[DiscId], list] | None = None,
     search: int = DEFAULT_SEARCH,
     log: Callable[[str], None] = lambda message: None,
+    chunk_frames: int = CHUNK_FRAMES,
 ) -> VerifyReport:
-    """Verify `files` (one per track, in disc order, read-offset corrected) against AccurateRip."""
-    np = _numpy()
+    """Verify `files` (one per track, in disc order, read-offset corrected) against AccurateRip.
+
+    Tracks are decoded and checked in chunks, so memory use stays small whatever the
+    length of the disc. numpy, when installed, makes it several times faster.
+    """
     disc = disc_id(offsets, leadout)
     if len(files) != disc.track_count:
         raise ValueError(
@@ -224,21 +333,35 @@ def verify_tracks(
     log(f"AccurateRip disc {disc}: {len(entries)} pressing(s) on record")
     if not entries:
         return report
+    sums = _pick_sums()
+    if sums is _python_sums:
+        log("numpy isn't installed, so checking takes longer (pip install 'cd-ripper[verify]')")
 
-    decoded = [decode(path) for path in files]
-    everything = np.concatenate(decoded)
-    starts = np.cumsum([0] + [len(f) for f in decoded])
+    # One streaming pass per track; keep only each track's edges and the frames before it.
     last = len(files) - 1
-    for index, (path, frames) in enumerate(zip(files, decoded, strict=True)):
-        v1, v2 = track_checksums(frames, index == 0, index == last)
-        result = TrackResult(index + 1, path, v1, v2)
+    keep = max(search, SKIP_FRAMES)
+    scans, befores = [], []
+    before = _frames()
+    for index, path in enumerate(files):
+        scan = _scan(decode_chunks(path, chunk_frames), index == 0, index == last, keep, sums)
+        befores.append(before)
+        before = before + scan.tail
+        before = before[len(before) - min(search, len(before)) :]
+        scans.append(scan)
+
+    for index, (path, scan) in enumerate(zip(files, scans, strict=True)):
+        result = TrackResult(index + 1, path, scan.v1, scan.v2)
         known = [e[index] for e in entries if index < len(e)]
-        result.confidence = max((c for c, crc in known if crc in (v1, v2)), default=0)
+        result.confidence = max((c for c, crc in known if crc in (scan.v1, scan.v2)), default=0)
         if not result.confidence and 0 < index < last:
             # The first and last tracks can't be shifted without audio from beyond the disc.
-            wanted = {crc for _, crc in known}
-            result.pressing_shift = find_pressing_shift(
-                everything, int(starts[index]), len(frames), wanted, search
+            following = _frames()
+            for later in scans[index + 1 :]:
+                if len(following) >= search:
+                    break
+                following += later.head
+            result.pressing_shift = _search_shift(
+                scan, befores[index], following[:search], {crc for _, crc in known}, search, sums
             )
         report.tracks.append(result)
     if any(t.pressing_shift is not None for t in report.tracks):
