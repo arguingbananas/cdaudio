@@ -7,7 +7,8 @@ folders (optionally matching them with AcoustID fingerprints).
 
 - Code: `src/cd_ripper/` (`cli.py` commands, `ripper.py` rip, `organizer.py` organize,
   `metadata.py` MusicBrainz disc lookup, `tags.py` tag read/write, `paths.py` safe names,
-  `sync.py` add-only copy to a player, `accuraterip.py` AccurateRip disc IDs and checksums)
+  `sync.py` add-only copy to a player, `accuraterip.py` AccurateRip disc IDs and checksums,
+  `drives.py` drive identification and per-drive read offsets)
 - Tests: `tests/`, with saved MusicBrainz responses in `tests/fixtures/`
 
 ## Environment

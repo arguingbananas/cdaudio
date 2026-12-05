@@ -4,6 +4,9 @@ All notable changes to cd-ripper. Versions follow [semantic versioning](https://
 
 ## [Unreleased]
 
+### Added
+- `rip` picks each drive's read offset automatically (`--read-offset auto`, now the default) from offsets stored with the new `cdripper drive-offset --set N`, kept per drive model in `~/.config/cd-ripper/drives.toml`.
+
 ### Changed
 - Requires Python 3.12 or newer. Python 3.11 users: install [0.2.0], the last release that supports it.
 

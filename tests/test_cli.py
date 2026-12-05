@@ -44,6 +44,8 @@ def rip_env(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "lookup_releases", lookup)
     monkeypatch.setattr(cli, "rip_cd", rip_cd)
     monkeypatch.setattr(cli, "_is_interactive", lambda: state["interactive"])
+    # No real drives or settings: --read-offset auto (the default) sees a fake drive.
+    monkeypatch.setattr(cli, "lookup_offset", lambda drive: ("Fake DRIVE", state.get("stored")))
     state["args"] = ["rip", "--output-dir", str(tmp_path)]
     return state
 
@@ -185,3 +187,34 @@ def test_rip_passes_the_read_offset(rip_env):
 
     assert _rip(rip_env, "--no-lookup", "--read-offset", "-30").exit_code == 0
     assert rip_env["read_offset"] == -30
+
+
+def test_rip_uses_the_stored_offset_by_default(rip_env):
+    rip_env["stored"] = 48
+    result = _rip(rip_env, "--no-lookup")
+    assert result.exit_code == 0, result.output
+    assert rip_env["read_offset"] == 48
+    assert "Read offset +48 for Fake DRIVE" in result.output
+
+
+def test_rip_warns_when_no_offset_is_stored(rip_env):
+    result = _rip(rip_env, "--no-lookup", "--drive", "/dev/sr1")
+    assert result.exit_code == 0, result.output
+    assert rip_env["read_offset"] == 0
+    assert "No read offset stored for Fake DRIVE" in result.output
+    assert "cdripper drive-offset --drive /dev/sr1 --set N" in result.output
+
+
+def test_an_explicit_offset_overrides_the_stored_one(rip_env):
+    rip_env["stored"] = 48
+    result = _rip(rip_env, "--no-lookup", "--read-offset", "6")
+    assert result.exit_code == 0, result.output
+    assert rip_env["read_offset"] == 6
+    assert "Read offset +48" not in result.output
+
+
+@pytest.mark.parametrize("bad", ["abc", "10001", "-20000"])
+def test_rip_rejects_bad_offsets(rip_env, bad):
+    result = _rip(rip_env, "--no-lookup", "--read-offset", bad)
+    assert result.exit_code == 2
+    assert rip_env["ripped"] is None
