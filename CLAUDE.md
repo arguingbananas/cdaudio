@@ -21,7 +21,7 @@ folders (optionally matching them with AcoustID fingerprints).
 
 ## Commands
     python -m pip install -c requirements.txt -e ".[musicbrainz,dev,verify]"
-    pytest                     # full suite, about a second; test_cli_help is the smoke test
+    pytest                     # full suite, a few seconds; test_cli_help is the smoke test
     ruff check .
     ruff format --check .      # ruff format . to fix
     pip-audit -r requirements.txt

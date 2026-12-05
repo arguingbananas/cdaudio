@@ -14,7 +14,6 @@ from cd_ripper.accuraterip import (  # noqa: E402
     DiscId,
     VerifyUnavailable,
     disc_id,
-    find_pressing_shift,
     freedb_id,
     parse_entries,
     parse_toc,
@@ -93,17 +92,17 @@ def _frames(count, seed):
     return np.random.default_rng(seed).integers(0, 2**32, size=count, dtype=np.uint64)
 
 
-@pytest.mark.parametrize("shift", [-1234, -1, 0, 37, 4179])
-def test_find_pressing_shift(shift):
-    everything = _frames(30000, 1)
-    start, length = 10000, 8000
-    target, _ = track_checksums(everything[start + shift : start + shift + length], False, False)
-    assert find_pressing_shift(everything, start, length, {target}, search=5000) == shift
-
-
-def test_find_pressing_shift_reports_none_when_absent():
-    everything = _frames(30000, 2)
-    assert find_pressing_shift(everything, 10000, 8000, {123456}, search=500) is None
+def _whole_disc_shift(everything, start, length, wanted, search):
+    """The original whole-disc pressing search, kept as the yardstick for the streaming one."""
+    lo = max(start - search, 0)
+    hi = min(start + search, len(everything) - length)
+    if hi < lo:
+        return None
+    for pos in range(lo, hi + 1):
+        v1, _ = track_checksums(everything[pos : pos + length], False, False)
+        if v1 in wanted:
+            return pos - start
+    return None
 
 
 def _disc(lengths, seed=3):
@@ -116,10 +115,17 @@ def _disc(lengths, seed=3):
     return tracks, offsets, pos
 
 
-def _patch_decode(monkeypatch, tracks):
+def _patch_decode(monkeypatch, tracks, chunk=777):
+    """Feed each fake track to verify in odd-sized chunks, as decode_chunks would."""
     files = [Path(f"/rip/{i + 1:02d}.flac") for i in range(len(tracks))]
     by_path = dict(zip(files, tracks, strict=True))
-    monkeypatch.setattr(accuraterip, "decode", lambda path: by_path[path])
+
+    def decode_chunks(path, chunk_frames):
+        frames = by_path[path]
+        for i in range(0, len(frames), chunk):
+            yield frames[i : i + chunk]
+
+    monkeypatch.setattr(accuraterip, "decode_chunks", decode_chunks)
     return files
 
 
@@ -265,3 +271,85 @@ def test_edge_tracks_count_as_failed_when_nothing_matched_a_pressing(monkeypatch
 
     assert not report.ok
     assert not any(t.uncheckable for t in report.tracks)
+
+
+# --- streaming matches the whole-disc computation ---------------------------------------
+
+LENGTHS = [588 * 9, 588 * 11, 588 * 10, 588 * 8]  # longer than the skip windows
+
+
+def _shifted_disc(shift):
+    tracks, offsets, leadout = _disc(LENGTHS, seed=21)
+    everything = np.concatenate(tracks)
+    starts = np.cumsum([0] + LENGTHS)
+    whole = [track_checksums(t, i == 0, i == 3) for i, t in enumerate(tracks)]
+    # The database knows tracks 1 and 4 directly, and tracks 2 and 3 only at `shift`.
+    shifted = [
+        track_checksums(
+            everything[starts[i] + shift : starts[i] + shift + LENGTHS[i]], False, False
+        )[0]
+        for i in (1, 2)
+    ]
+    entries = [[(5, whole[0][1]), (5, shifted[0]), (5, shifted[1]), (5, whole[3][0])]]
+    return tracks, offsets, leadout, everything, starts, whole, shifted, entries
+
+
+@pytest.mark.parametrize("chunk", [7, 588, 777, 5000, 1 << 20])
+@pytest.mark.parametrize("shift", [-1200, -1, 1, 37, 1500])  # 0 is a direct match
+def test_streaming_matches_whole_disc(monkeypatch, chunk, shift):
+    tracks, offsets, leadout, _, _, whole, _, entries = _shifted_disc(shift)
+    files = _patch_decode(monkeypatch, tracks, chunk=chunk)
+
+    report = verify_tracks(offsets, leadout, files, fetch=lambda d: entries, search=2000)
+
+    assert [(t.v1, t.v2) for t in report.tracks] == whole
+    assert [t.pressing_shift for t in report.tracks] == [None, shift, shift, None]
+    assert report.ok
+
+
+@pytest.mark.parametrize("shift", [-1200, 37, 1500])
+def test_the_whole_disc_reference_agrees(shift):
+    _, _, _, everything, starts, _, shifted, _ = _shifted_disc(shift)
+    for i in (1, 2):
+        assert _whole_disc_shift(everything, starts[i], LENGTHS[i], {shifted[i - 1]}, 2000) == shift
+
+
+def test_streaming_reports_no_shift_when_none_matches(monkeypatch):
+    lengths = [588 * 9, 588 * 11, 588 * 9]
+    tracks, offsets, leadout = _disc(lengths, seed=5)
+    files = _patch_decode(monkeypatch, tracks, chunk=1000)
+
+    report = verify_tracks(
+        offsets, leadout, files, fetch=lambda d: [[(5, 1), (5, 2), (5, 3)]], search=300
+    )
+
+    assert report.tracks[1].pressing_shift is None
+    assert _whole_disc_shift(np.concatenate(tracks), lengths[0], lengths[1], {2}, 300) is None
+
+
+@pytest.mark.parametrize("track_seconds", [20, 80])
+def test_streaming_memory_does_not_grow_with_the_disc(monkeypatch, track_seconds):
+    """Peak memory stays near one chunk, however long the tracks are."""
+    import tracemalloc
+
+    n = 44100 * track_seconds
+    chunk = 1 << 16
+
+    def decode_chunks(path, chunk_frames):
+        for start in range(0, n, chunk):
+            yield np.full(min(chunk, n - start), int(path.stem), dtype=np.uint64)
+
+    monkeypatch.setattr(accuraterip, "decode_chunks", decode_chunks)
+    offsets = [150 + i * (n // 588) for i in range(4)]
+    files = [Path(f"/rip/{i + 1:02d}.flac") for i in range(4)]
+
+    tracemalloc.start()
+    # Nothing matches, so the pressing search runs too (a small window keeps it quick).
+    verify_tracks(
+        offsets, offsets[-1] + n // 588, files, fetch=lambda d: [[(1, 0)] * 4], search=1000
+    )
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    # Holding the whole disc as uint64 would take 27 or 108 MiB.
+    assert peak < 6 * 2**20, f"peak {peak / 2**20:.1f} MiB"
