@@ -26,6 +26,13 @@ Tests must not call MusicBrainz, AcoustID or any other live service, and must cl
 - Don't put personal details or private links (chat or session URLs, machine names, personal email addresses) in commits, pull requests or files. Commit with your GitHub no-reply address.
 - If behavior changes, update the README in the same pull request.
 
+## Releasing
+
+1. In a pull request, set `__version__` in `src/cd_ripper/__init__.py` and move the CHANGELOG's Unreleased entries under a `## [X.Y.Z] - date` heading.
+2. After it merges, tag the merge commit and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. The Release workflow (`.github/workflows/release.yml`) checks the tag matches `__version__`, builds the sdist and wheel, writes `SHA256SUMS`, records a build-provenance attestation, and opens a draft release with the CHANGELOG section as its notes.
+4. Review the draft and publish it (`gh release edit vX.Y.Z --draft=false`). Immutable releases are on for this repository: once published, the tag and files can't be changed or replaced, so check the draft first. A mistake means a new patch release.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md). Never commit API keys, tokens or other secrets.
