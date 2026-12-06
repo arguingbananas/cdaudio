@@ -4,6 +4,9 @@ All notable changes to cd-ripper. Versions follow [semantic versioning](https://
 
 ## [Unreleased]
 
+### Added
+- Releases are built by a GitHub Actions workflow when a version tag is pushed: a wheel, a source archive and a `SHA256SUMS` file, with a signed build-provenance attestation, attached to a draft release. Published releases are immutable. The README explains how to check a download.
+
 ### Changed
 - `verify` no longer needs numpy: without it, checksums are computed in pure Python (identical results, several times slower), so verifying works where numpy can't be installed, such as 32-bit x86. The `verify` extra still installs numpy for speed.
 - `verify` (and `rip --verify`) streams each track instead of loading the whole disc: peak memory on a 64-minute disc fell from 3.3 GB to under 70 MB, so it now fits on machines with little RAM. Results are unchanged.

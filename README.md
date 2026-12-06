@@ -70,6 +70,17 @@ python -m pip install -U pip
 python -m pip install -e ".[musicbrainz]"
 ```
 
+### Checking a release download
+
+Releases from v0.4.0 on carry a wheel, a source archive and a `SHA256SUMS` file, built by GitHub Actions from the release's tag. Releases can't be changed after they are published. To check the files you downloaded, run these in their folder:
+
+```bash
+sha256sum -c SHA256SUMS
+gh attestation verify cd_ripper-*.whl --repo arguingbananas/cdaudio
+```
+
+The first command checks the files against the checksums. The second ([GitHub CLI](https://cli.github.com)) checks GitHub's signed record that this repository's release workflow built the file. Then install the wheel with `python -m pip install "./cd_ripper-<version>-py3-none-any.whl[musicbrainz]"`.
+
 ## Usage
 
 Rip a CD to FLAC. The disc is looked up on MusicBrainz first, so tracks are tagged, named and filed as `rips/Artist/Album/01 - Title.flac`:
@@ -173,7 +184,7 @@ Run the CLI help:
 python -m cd_ripper.cli --help
 ```
 
-Install with the development tools (pytest, ruff, pip-audit; the runtime dependencies are pinned in `requirements.txt`), then run the checks CI runs:
+Install with the development tools (pytest, ruff, pip-audit, build; the runtime dependencies are pinned in `requirements.txt`), then run the checks CI runs:
 
 ```bash
 python -m pip install -c requirements.txt -e ".[musicbrainz,dev,verify]"
