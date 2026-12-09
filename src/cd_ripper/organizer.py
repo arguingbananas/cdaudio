@@ -110,6 +110,7 @@ def _build_target_filename(
         track_number = f"{disc_prefix}{track_number}"
     if title:
         title = _sanitize_title(title)
+    if title:
         if track_number:
             return f"{track_number} - {title}{ext}"
         return f"{title}{ext}"

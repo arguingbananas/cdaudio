@@ -23,6 +23,6 @@ def safe_path_component(name: str | None, fallback: str) -> str:
 def sanitize_title(title: str) -> str:
     """Make a track title safe to use as part of a filename."""
     title = title.strip()
-    title = re.sub(r"[\\/*:?\"<>|]+", "", title)
+    title = re.sub(r"[\\/*:?\"<>|\x00-\x08\x0e-\x1f]+", "", title)
     title = re.sub(r"\s+", " ", title)
-    return title
+    return title.strip()
