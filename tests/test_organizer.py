@@ -21,6 +21,15 @@ def test_sanitize_title():
     assert _sanitize_title('Track: "Hello"?') == "Track Hello"
 
 
+def test_sanitize_title_strips_control_characters():
+    assert _sanitize_title("a\x00b\nc") == "ab c"
+
+
+def test_build_target_filename_falls_back_when_title_sanitizes_to_nothing():
+    assert _build_target_filename("???", None, "track01.wav") == "track01.wav"
+    assert _build_target_filename("???", "01", "track01.wav") == "01 - track01.wav"
+
+
 def test_build_target_filename():
     assert _build_target_filename("Dizzy", "03", "track03.cdda.wav") == "03 - Dizzy.wav"
     assert _build_target_filename("Angel", None, "track09.cdda.wav") == "Angel.wav"
