@@ -110,9 +110,11 @@ def _build_target_filename(
         track_number = f"{disc_prefix}{track_number}"
     if title:
         title = _sanitize_title(title)
+    if title and track_number:
+        return f"{track_number} - {title}{ext}"
+    # Without a track number the title starts the name, and a leading dot would hide the file.
+    title = (title or "").lstrip(". ")
     if title:
-        if track_number:
-            return f"{track_number} - {title}{ext}"
         return f"{title}{ext}"
     if track_number:
         return f"{track_number} - {Path(original_name).stem}{ext}"
