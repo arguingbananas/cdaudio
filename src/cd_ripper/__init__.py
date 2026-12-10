@@ -8,4 +8,4 @@ if sys.version_info < (3, 12):  # noqa: UP036 - must run before any module that 
         f"(this is {sys.version_info[0]}.{sys.version_info[1]})."
     )
 
-__version__ = "0.4.0.dev0"
+__version__ = "0.4.0"

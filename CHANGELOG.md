@@ -4,6 +4,8 @@ All notable changes to cd-ripper. Versions follow [semantic versioning](https://
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
 ### Added
 - Releases are built by a GitHub Actions workflow when a version tag is pushed: a wheel, a source archive and a `SHA256SUMS` file, with a signed build-provenance attestation, attached to a draft release. Published releases are immutable. The README explains how to check a download.
 
@@ -61,7 +63,8 @@ python -m pip install "cd-ripper[musicbrainz] @ git+https://github.com/arguingba
 
 First version: `rip` (cdparanoia, with optional FLAC or MP3 via ffmpeg) and `organize` (by tags, or with AcoustID and MusicBrainz via `--auto-release`).
 
-[Unreleased]: https://github.com/arguingbananas/cdaudio/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/arguingbananas/cdaudio/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/arguingbananas/cdaudio/releases/tag/v0.4.0
 [0.3.0]: https://github.com/arguingbananas/cdaudio/releases/tag/v0.3.0
 [0.2.0]: https://github.com/arguingbananas/cdaudio/releases/tag/v0.2.0
 [0.1.0]: https://github.com/arguingbananas/cdaudio/commit/aac1f27
