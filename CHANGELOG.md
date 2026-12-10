@@ -13,6 +13,7 @@ All notable changes to cd-ripper. Versions follow [semantic versioning](https://
 
 ### Fixed
 - `organize` no longer names a file `.flac` (a hidden file) when a track title is made only of characters that can't appear in file names; it keeps the original name instead. Control characters are also dropped from titles.
+- `organize` no longer makes a hidden file from a title that starts with a dot (such as `.hack`) when the file has no track number; the leading dots are dropped.
 
 ## [0.3.0] - 2026-12-04
 

@@ -30,6 +30,12 @@ def test_build_target_filename_falls_back_when_title_sanitizes_to_nothing():
     assert _build_target_filename("???", "01", "track01.wav") == "01 - track01.wav"
 
 
+def test_build_target_filename_never_starts_with_a_dot():
+    assert _build_target_filename(".hack", None, "track01.wav") == "hack.wav"
+    assert _build_target_filename("..", None, "track01.wav") == "track01.wav"
+    assert _build_target_filename("...And Justice", "01", "x.wav") == "01 - ...And Justice.wav"
+
+
 def test_build_target_filename():
     assert _build_target_filename("Dizzy", "03", "track03.cdda.wav") == "03 - Dizzy.wav"
     assert _build_target_filename("Angel", None, "track09.cdda.wav") == "Angel.wav"
