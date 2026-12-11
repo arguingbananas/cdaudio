@@ -4,6 +4,9 @@ All notable changes to cd-ripper. Versions follow [semantic versioning](https://
 
 ## [Unreleased]
 
+### Added
+- CI runs the tests on 32-bit x86 (Debian i386, without numpy), so changes that break 32-bit machines are caught.
+
 ## [0.4.0] - 2026-12-10
 
 ### Added
