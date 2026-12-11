@@ -322,3 +322,15 @@ def test_rip_reports_a_failed_tool_without_a_traceback(rip_env, monkeypatch):
     assert "No space left on device" in result.output
     assert "Traceback" not in result.output
     assert not isinstance(result.exception, subprocess.CalledProcessError)
+
+
+def test_rip_reports_a_rip_error_without_a_traceback(rip_env, monkeypatch):
+    def failing_rip(*args, **kwargs):
+        raise cli.RipError("Not enough free space in /music: ripping this disc needs about 600 MB")
+
+    monkeypatch.setattr(cli, "rip_cd", failing_rip)
+    result = _rip(rip_env, "--no-lookup")
+
+    assert result.exit_code == 1
+    assert "The rip failed: Not enough free space in /music" in result.output
+    assert "Traceback" not in result.output

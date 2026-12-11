@@ -8,7 +8,7 @@ from cd_ripper.accuraterip import VerifyUnavailable, parse_toc, verify_tracks
 from cd_ripper.drives import config_path, drive_name, load_offsets, lookup_offset, save_offset
 from cd_ripper.metadata import DiscLookupUnavailable, Release, lookup_releases, read_disc
 from cd_ripper.organizer import OrganizeError, organize_rips
-from cd_ripper.ripper import DEFAULT_MP3_QUALITY, TrackProgress, rip_cd
+from cd_ripper.ripper import DEFAULT_MP3_QUALITY, RipError, TrackProgress, rip_cd
 from cd_ripper.sync import SyncError, sync_library
 from cd_ripper.tags import read_tags
 
@@ -132,6 +132,10 @@ def rip(
     except subprocess.CalledProcessError as exc:
         display.finish()
         _report_tool_failure(exc)
+        sys.exit(1)
+    except RipError as exc:
+        display.finish()
+        click.echo(f"The rip failed: {exc}", err=True)
         sys.exit(1)
     display.finish()
     click.echo("Rip completed.")

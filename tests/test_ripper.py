@@ -284,3 +284,43 @@ def test_rip_returns_the_files_in_track_order(tmp_path, fake_cdparanoia):
         "03 - Lost Cause.wav",
     ]
     assert all(f.exists() for f in files)
+
+
+# A 3-track disc: track 1 is 1 minute, 2 is 2 minutes, 3 is 3 minutes (75 sectors a second).
+SPACE_TOC = {1: (0, 4500), 2: (4500, 9000), 3: (13500, 13500)}
+MB = 1024 * 1024
+
+
+def test_space_needed_fits_the_disc_as_wav_plus_a_margin_for_encoding():
+    wav_total = (4500 + 9000 + 13500) * 2352 + 3 * 44
+    assert ripper.space_needed(SPACE_TOC) == wav_total + 64 * MB
+    assert ripper.space_needed({}) == 0
+
+
+def _free_space(monkeypatch, free_bytes):
+    usage = shutil.disk_usage(".")
+    monkeypatch.setattr(ripper.shutil, "disk_usage", lambda path: usage._replace(free=free_bytes))
+
+
+def test_rip_stops_before_reading_when_the_disc_would_not_fit(
+    tmp_path, monkeypatch, fake_cdparanoia
+):
+    monkeypatch.setattr(ripper, "_query_toc", lambda device: SPACE_TOC)
+    _free_space(monkeypatch, 50 * MB)
+    monkeypatch.setattr(ripper.subprocess, "run", lambda *a, **k: pytest.fail("ripped anyway"))
+
+    with pytest.raises(ripper.RipError, match=r"needs about 125 MB .* and 50 MB is free"):
+        ripper.rip_cd("/dev/cdrom", tmp_path, "flac", _metadata())
+    assert not any(p.name.startswith("_tmp") for p in tmp_path.rglob("*"))
+
+
+def test_rip_goes_ahead_when_the_disc_fits_or_its_size_is_unknown(
+    tmp_path, monkeypatch, fake_cdparanoia
+):
+    _free_space(monkeypatch, 200 * MB)
+    monkeypatch.setattr(ripper, "_query_toc", lambda device: SPACE_TOC)
+    assert len(ripper.rip_cd("/dev/cdrom", tmp_path / "a", "wav", _metadata())) == 3
+
+    _free_space(monkeypatch, 1 * MB)
+    monkeypatch.setattr(ripper, "_query_toc", lambda device: {})
+    assert len(ripper.rip_cd("/dev/cdrom", tmp_path / "b", "wav", _metadata())) == 3
