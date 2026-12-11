@@ -57,9 +57,12 @@ jobs:
       - run: python -m pytest -v -rs
 
   # 32-bit x86: Debian's i386 build in a container (the runner's 64-bit kernel runs it
-  # natively). There are no numpy wheels for i386, so this also covers verify's
-  # pure-Python checksums. Actions can't run inside a 32-bit container, so the checkout
-  # happens on the runner and the tests run with docker run.
+  # natively; linux32 makes it report i686, as a real 32-bit PC does). There are no numpy
+  # wheels for i386, so this also covers verify's pure-Python checksums. Actions can't run
+  # inside a 32-bit container, so the checkout happens on the runner and the tests run with
+  # docker run. Docker's default seccomp filter blocks 32-bit name lookups, hence unconfined.
+  # gcc and python3-dev build audioop-lts (audioread needs it on Python 3.13+), which has
+  # no i386 wheel.
   test-i386:
     name: test (i386)
     runs-on: ubuntu-latest
@@ -67,11 +70,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: Run the tests on 32-bit Debian
         run: |
-          docker run --rm --platform linux/386 --security-opt seccomp=unconfined -v "$PWD:/src" -w /src debian:trixie-slim bash -euc '
-            cat /etc/resolv.conf
-            getent hosts deb.debian.org || echo "getent could not resolve deb.debian.org"
+          docker run --rm --platform linux/386 --security-opt seccomp=unconfined \
+            -v "$PWD:/src" -w /src debian:trixie-slim linux32 bash -euc '
             apt-get update -q
-            apt-get install -y -q --no-install-recommends python3-venv ffmpeg
+            apt-get install -y -q --no-install-recommends python3-venv python3-dev gcc ffmpeg
             python3 -c "import platform, struct; print(platform.machine(), struct.calcsize(\"P\") * 8, \"bit\"); assert struct.calcsize(\"P\") == 4"
             python3 -m venv /tmp/venv
             /tmp/venv/bin/python -m pip install -q -c requirements.txt -e ".[musicbrainz]" pytest
