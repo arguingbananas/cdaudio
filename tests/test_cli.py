@@ -1,3 +1,4 @@
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -305,3 +306,19 @@ def test_rip_without_verify_does_not_verify(rip_env, monkeypatch):
     _fake_verify(monkeypatch, rip_env)
     assert _rip(rip_env, "--no-lookup").exit_code == 0
     assert "verified" not in rip_env
+
+
+def test_rip_reports_a_failed_tool_without_a_traceback(rip_env, monkeypatch):
+    def failing_rip(*args, **kwargs):
+        raise subprocess.CalledProcessError(
+            1, ["cdparanoia", "-B"], stderr="Error writing output: No space left on device"
+        )
+
+    monkeypatch.setattr(cli, "rip_cd", failing_rip)
+    result = _rip(rip_env, "--no-lookup")
+
+    assert result.exit_code == 1
+    assert "The rip failed: cdparanoia exited with status 1." in result.output
+    assert "No space left on device" in result.output
+    assert "Traceback" not in result.output
+    assert not isinstance(result.exception, subprocess.CalledProcessError)

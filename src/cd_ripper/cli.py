@@ -1,3 +1,4 @@
+import subprocess
 import sys
 from pathlib import Path
 
@@ -58,8 +59,8 @@ def main():
     "--verify",
     is_flag=True,
     help=(
-        "After ripping, check the rip against AccurateRip (FLAC or WAV only; needs the "
-        "'verify' extra). Exit code 0 only if every track is verified."
+        "After ripping, check the rip against AccurateRip (FLAC or WAV only; the "
+        "'verify' extra makes it faster). Exit code 0 only if every track is verified."
     ),
 )
 @click.option(
@@ -118,19 +119,32 @@ def rip(
     click.echo(f"Ripping CD from {drive} into {output_path} as {format.upper()}")
     titles = {n: t.title for n, t in metadata["tracks"].items()}
     display = RipDisplay(titles, format, live=_stdout_is_terminal())
-    files = rip_cd(
-        drive,
-        output_path,
-        format,
-        metadata,
-        mp3_quality=mp3_quality,
-        read_offset=read_offset,
-        progress=display,
-    )
+    try:
+        files = rip_cd(
+            drive,
+            output_path,
+            format,
+            metadata,
+            mp3_quality=mp3_quality,
+            read_offset=read_offset,
+            progress=display,
+        )
+    except subprocess.CalledProcessError as exc:
+        display.finish()
+        _report_tool_failure(exc)
+        sys.exit(1)
     display.finish()
     click.echo("Rip completed.")
     if verify:
         _verify_rip(drive, files, read_offset)
+
+
+def _report_tool_failure(exc: subprocess.CalledProcessError):
+    """Say which tool failed and show its last messages, instead of a traceback."""
+    tool = Path(exc.cmd[0]).name if exc.cmd else "a tool"
+    click.echo(f"The rip failed: {tool} exited with status {exc.returncode}.", err=True)
+    if exc.stderr:
+        click.echo(f"Its last messages:\n{exc.stderr}", err=True)
 
 
 def _verify_rip(drive: str, files: list[Path], read_offset: int):
