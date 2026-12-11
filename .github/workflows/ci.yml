@@ -67,7 +67,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Run the tests on 32-bit Debian
         run: |
-          docker run --rm --platform linux/386 -v "$PWD:/src" -w /src debian:trixie-slim bash -euc '
+          docker run --rm --platform linux/386 --network host -v "$PWD:/src" -w /src debian:trixie-slim bash -euc '
             apt-get update -q
             apt-get install -y -q --no-install-recommends python3-venv ffmpeg
             python3 -c "import platform, struct; print(platform.machine(), struct.calcsize(\"P\") * 8, \"bit\"); assert struct.calcsize(\"P\") == 4"
