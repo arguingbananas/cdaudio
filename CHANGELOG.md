@@ -7,6 +7,9 @@ All notable changes to cd-ripper. Versions follow [semantic versioning](https://
 ### Added
 - CI runs the tests on 32-bit x86 (Debian i386, without numpy), so changes that break 32-bit machines are caught.
 
+### Changed
+- `rip` checks for free space before reading the disc: cdparanoia saves the whole disc as WAV before anything is encoded, so `rip` now stops straight away, saying how much space it needs, when the disk can't hold that plus a 64 MB margin. Before, the rip failed on the last track, minutes in.
+
 ### Fixed
 - When cdparanoia or ffmpeg fails during `rip` (for example, when the disk fills up), `rip` says which tool failed and shows its last messages, instead of a Python traceback that hid them.
 - `rip --help` no longer says `--verify` needs the `verify` extra; since 0.4.0 the extra only makes it faster.
