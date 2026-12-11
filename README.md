@@ -151,7 +151,7 @@ Check that every track was read exactly as other people's drives read the same C
 cdripper verify "./rips/Artist/Album" --drive /dev/sr0
 ```
 
-`verify` needs only ffmpeg. Installing numpy (`python -m pip install -e ".[verify]"`) makes it several times faster; without it the checksums are computed in pure Python (about 3 seconds per 5-minute track on a recent PC), which also works on machines numpy no longer supports, such as 32-bit x86. Memory use stays small either way.
+`verify` needs only ffmpeg. Installing numpy (`python -m pip install -e ".[verify]"`) makes it several times faster; without it the checksums are computed in pure Python (about 3 seconds per 5-minute track on a recent PC), which also works on machines numpy no longer supports, such as 32-bit x86: on a Pentium III, verifying a 55-minute CD takes about 11 minutes. Memory use stays small either way. CI runs the test suite on 32-bit x86 (Debian i386) without numpy.
 
 Each track is reported as **accurately ripped** (with AccurateRip's confidence: how many other rips agree), **matches a different pressing** (the same audio on a CD pressed at a slightly different position, found by searching up to 10,000 samples either way), **can't be checked** (the first or last track of a different pressing, which can't be shifted without audio from beyond the disc), or **no match**. The exit code is 0 when every track is verified, 1 when any isn't, and 2 when AccurateRip doesn't know the disc. Use `--disc N` for one disc of a multi-disc album folder.
 
