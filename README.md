@@ -120,7 +120,7 @@ cdripper rip --output-dir ./rips --format flac
 
 `--drive` selects the CD device (default `/dev/cdrom`, for example `--drive /dev/sr0`) and `--genre` sets the genre tag.
 
-While it runs, a rip needs room for the whole disc as WAV (about 10 MB per minute of audio, so up to 800 MB for a full CD) plus 64 MB, even for FLAC or MP3: cdparanoia reads every track before any is encoded. `rip` checks this before reading and stops if the output folder's disk is too full.
+While it runs, a rip needs room for the whole disc as WAV (about 10 MB per minute of audio, so about 810 MB for a full 80-minute CD), even for FLAC or MP3: cdparanoia reads every track before any is encoded. On top of that it needs room for encoding (at most about three quarters of the longest track's WAV for FLAC, much less for MP3) and a 64 MB margin. `rip` works this out before reading and stops if the output folder's disk is too full. Each rip checks only its own needs, so leave room for both when two drives rip onto the same disk at once.
 
 If several editions match the disc (for example different countries or reissues), `rip` lists them and asks which one to use; enter `0` to rip without album info. To choose without the prompt, pass the release ID shown in brackets:
 

@@ -1,3 +1,4 @@
+import math
 import re
 import shutil
 import subprocess
@@ -125,39 +126,56 @@ def parse_toc_query(text: str) -> dict[int, tuple[int, int]]:
     }
 
 
+# Long enough for a drive to spin up and read a scratched disc's table of contents.
+_TOC_TIMEOUT_SECONDS = 60
+
+
 def _query_toc(device: str) -> dict[int, tuple[int, int]]:
     """The disc's track layout, or {} if it can't be read (progress then has no percentages)."""
     try:
         result = subprocess.run(
-            ["cdparanoia", "-Q", "-d", device], capture_output=True, text=True, errors="replace"
+            ["cdparanoia", "-Q", "-d", device],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=_TOC_TIMEOUT_SECONDS,
         )
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         return {}
     return parse_toc_query(result.stderr + result.stdout)
 
 
 _BYTES_PER_SECTOR = 2352
 _WAV_HEADER_BYTES = 44
-# Room for encoding: each track is encoded before its WAV is deleted, and a FLAC is
-# usually 50-70% the size of its WAV, so a typical track fits.
+# Room for tags and filesystem overhead.
 _SPACE_MARGIN_BYTES = 64 * 1024 * 1024
+# The largest an encoded track is likely to be, as a share of its WAV: FLAC of loud,
+# heavily compressed masters reaches about 0.7 (quiet classical is nearer 0.35), and
+# 320 kbit/s MP3 is 0.23. WAV tracks are moved, not copied, so they need nothing extra.
+_ENCODED_SHARE = {"flac": 0.75, "mp3": 0.25}
 
 
-def space_needed(toc: dict[int, tuple[int, int]]) -> int:
+def space_needed(toc: dict[int, tuple[int, int]], format: str = "flac") -> int:
     """Bytes a rip needs free while it runs, or 0 if the track layout is unknown.
 
     cdparanoia writes every track as WAV before any is encoded, so the whole disc has to
-    fit as WAV, plus a margin for encoding. A disc with one very long, loud track can need
-    a little more than that.
+    fit as WAV. Tracks are then encoded in order, each WAV deleted once its encoded file
+    is written, so while track k is encoded the disk also holds its encoded file, less
+    what encoding tracks 1 to k-1 already freed. The peak of that is added on top.
     """
-    sizes = [length * _BYTES_PER_SECTOR + _WAV_HEADER_BYTES for _, length in toc.values()]
+    sizes = [toc[n][1] * _BYTES_PER_SECTOR + _WAV_HEADER_BYTES for n in sorted(toc)]
     if not sizes:
         return 0
-    return sum(sizes) + _SPACE_MARGIN_BYTES
+    share = _ENCODED_SHARE.get(format, 0.0)
+    peak = freed = 0.0
+    for size in sizes:
+        peak = max(peak, share * size - freed)
+        freed += (1 - share) * size
+    return sum(sizes) + math.ceil(peak) + _SPACE_MARGIN_BYTES
 
 
-def _check_free_space(folder: Path, toc: dict[int, tuple[int, int]]):
-    needed = space_needed(toc)
+def _check_free_space(folder: Path, toc: dict[int, tuple[int, int]], format: str):
+    needed = space_needed(toc, format)
     free = shutil.disk_usage(folder).free
     if needed and free < needed:
         mb = 1024 * 1024
@@ -275,9 +293,10 @@ def rip_cd(
             / safe_path_component(metadata["artist"], UNKNOWN_ARTIST)
             / safe_path_component(metadata["album"], UNKNOWN_ALBUM)
         )
-    target_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
     toc = _query_toc(device)
-    _check_free_space(output_dir, toc)
+    _check_free_space(output_dir, toc, format)
+    target_dir.mkdir(parents=True, exist_ok=True)
 
     # A folder of its own per rip, so two drives can rip into the same library at once.
     # The leading "_" keeps `cdripper sync` away from half-ripped tracks.
@@ -319,6 +338,9 @@ def rip_cd(
                     [*_FFMPEG_QUIET, "-y", "-i", str(wav_file)]
                     + [*_encoder_args(format, mp3_quality), str(output_file)],
                     check=True,
+                    capture_output=True,
+                    text=True,
+                    errors="replace",
                 )
                 wav_file.unlink()
 
