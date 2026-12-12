@@ -42,6 +42,9 @@
             "context": "test (3.13)"
           },
           {
+            "context": "test (i386)"
+          },
+          {
             "context": "lint"
           },
           {

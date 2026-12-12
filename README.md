@@ -14,8 +14,9 @@ It is for people who want to back up their own CD collection as properly tagged 
 > documentation, including the MusicBrainz disc lookup, tagging, `organize`
 > reporting, the security audit and its fixes. I chose what to build and in what
 > order, made the decisions (licensing, what to fix, what to leave), and reviewed
-> and approved every pull request. Ripping has not yet been tested on a real CD:
-> the tests use saved MusicBrainz data and generated audio. Since December 2026,
+> and approved every pull request. Ripping has been tested on real CDs, including
+> on a Pentium III (see below), and checked against AccurateRip; the automated
+> tests use saved MusicBrainz data and generated audio. Since December 2026,
 > commits an AI wrote or co-wrote name it in a `Co-Authored-By` trailer (the
 > Copilot agent's commits name the agent, `copilot-swe-agent`); the June 2026
 > commits made with Gemini have none.
@@ -81,9 +82,11 @@ gh attestation verify cd_ripper-*.whl --repo arguingbananas/cdaudio
 
 The first command checks the files against the checksums. The second ([GitHub CLI](https://cli.github.com)) checks GitHub's signed record that this repository's release workflow built the file. Then install the wheel with `python -m pip install "./cd_ripper-<version>-py3-none-any.whl[musicbrainz]"`.
 
+A security fix in a dependency doesn't need a new cd-ripper release: cd-ripper asks only for minimum versions (`>=` in `pyproject.toml`), so installing or upgrading picks up the latest fixed versions. The exact versions in `requirements.txt` are for reproducible installs and CI, and Dependabot keeps them current.
+
 ### On an old 32-bit PC (Debian 12)
 
-Debian 12 is the last Debian for 32-bit x86, and its Python is 3.11. There are two ways to run cd-ripper on it. Both were tested on a Pentium III (one core, 489 MB of RAM) with a 55-minute CD:
+Debian 12 is the last Debian for 32-bit x86, and its Python is 3.11. Debian 12 gets LTS security updates until 2028-06-30 and none after that; Debian 13 has no kernel or installer for 32-bit PCs. There are two ways to run cd-ripper on it. Both were tested on a Pentium III (one core, 489 MB of RAM) with a 55-minute CD:
 
 | | rip to FLAC | verify | setup |
 |---|---|---|---|
@@ -247,10 +250,12 @@ cd-ripper is released under the [MIT License](LICENSE). It is built on the proje
 | [requests](https://github.com/psf/requests), [urllib3](https://github.com/urllib3/urllib3), [idna](https://github.com/kjd/idna), [charset-normalizer](https://github.com/jawah/charset_normalizer) | HTTP, via pyacoustid | Apache-2.0, MIT, BSD-3-Clause, MIT |
 | [certifi](https://github.com/certifi/python-certifi) | HTTPS certificates | MPL-2.0 |
 | [NumPy](https://github.com/numpy/numpy) | Faster AccurateRip checksums (`verify`, optional) | BSD-3-Clause (bundled parts: 0BSD, MIT, Zlib, CC0-1.0) |
-| [pytest](https://github.com/pytest-dev/pytest), [ruff](https://github.com/astral-sh/ruff), [pip-audit](https://github.com/pypa/pip-audit) | development only | MIT, MIT, Apache-2.0 |
-| [setuptools](https://pypi.org/project/setuptools/) | build backend | see the project |
+| [pytest](https://github.com/pytest-dev/pytest), [ruff](https://github.com/astral-sh/ruff), [pip-audit](https://github.com/pypa/pip-audit), [build](https://github.com/pypa/build) | development only | MIT, MIT, Apache-2.0, MIT |
+| [setuptools](https://github.com/pypa/setuptools) | build backend | MIT |
 | [cdparanoia](https://www.xiph.org/paranoia/), [FFmpeg](https://ffmpeg.org), [Chromaprint](https://acoustid.org/chromaprint) | ripping, encoding, fingerprinting | run as separate programs and not bundled; see each project (FFmpeg: LGPL-2.1+, with some optional GPL-2+ parts) |
 
 Python package licenses are taken from each package's own license file at the pinned versions. Online services: [MusicBrainz](https://musicbrainz.org) (its core data is CC0, see the [data license](https://musicbrainz.org/doc/About/Data_License)) [AcoustID](https://acoustid.org) (free for non-commercial use, see its [terms](https://acoustid.org/webservice)) and [AccurateRip](http://www.accuraterip.com) (used by `verify`; it publishes no terms for third-party lookups that we could find, so it is queried the same way other open-source rippers such as whipper do).
 
 **About mutagen:** it is GPL-2.0-or-later, while cd-ripper is MIT. cd-ripper only depends on it and does not include it. If you distribute a bundled build that contains mutagen, that bundle must follow the GPL.
+
+**Trademarks:** iPod, AccurateRip, MusicBrainz, AcoustID and the other product names here are their owners' trademarks, used only to say what cd-ripper works with. cd-ripper isn't affiliated with or endorsed by any of them.

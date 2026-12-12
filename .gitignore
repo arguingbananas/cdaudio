@@ -9,6 +9,8 @@ dist/
 
 # ignore editor and output folders
 .vscode/
+.idea/
+*.swp
 rips/
 
 # personal Claude Code notes
