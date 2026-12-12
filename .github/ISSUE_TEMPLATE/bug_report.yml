@@ -1,0 +1,30 @@
+name: Bug report
+description: Something cd-ripper does wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Please don't report security problems here: see SECURITY.md for the private route.
+        Leave out API keys, personal paths and anything else you don't want public.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and output
+      description: The cdripper command you ran and what it printed.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: cd-ripper version (pip show cd-ripper), Python version and operating system.
+    validations:
+      required: true

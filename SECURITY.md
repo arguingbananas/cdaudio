@@ -4,7 +4,9 @@
 
 Please report it privately with the **Report a vulnerability** button on this repository's Security tab (GitHub private vulnerability reporting). Please don't open a public issue for a security problem.
 
-This is a small project looked after by one person, so replies may take a few days. Only the latest `main` is supported.
+This is a small project looked after by one person. You will get a first response within 14 days, usually much sooner.
+
+Supported versions: the latest release and `main`. v0.2.1, the last release for Python 3.11, gets no fixes, but its pinned dependencies are still audited for known vulnerabilities once a month.
 
 ## What it defends against
 
