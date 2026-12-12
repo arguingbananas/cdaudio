@@ -31,7 +31,7 @@ It is for people who want to back up their own CD collection as properly tagged 
 
 ## Requirements
 
-- Python 3.12+ (3.12 reaches end of life on 2028-10-31). On Python 3.11 (for example Debian 12, or a 32-bit PC), install release [v0.2.1](https://github.com/arguingbananas/cdaudio/releases/tag/v0.2.1), the final one that supports it (with this verify): `python -m pip install "cd-ripper[musicbrainz] @ git+https://github.com/arguingbananas/cdaudio@v0.2.1"`
+- Python 3.12+ (3.12 reaches end of life on 2028-10-31). On Python 3.11 (for example Debian 12, or a 32-bit PC), install release [v0.2.1](https://github.com/arguingbananas/cdaudio/releases/tag/v0.2.1), the final one that supports it (with this verify; for 32-bit PCs see [On an old 32-bit PC](#on-an-old-32-bit-pc-debian-12)): `python -m pip install "cd-ripper[musicbrainz] @ git+https://github.com/arguingbananas/cdaudio@v0.2.1"`
 - Linux is what it is developed and tested on. The macOS install notes below are untested.
 - `cdparanoia` for ripping audio CDs
 - `ffmpeg` for FLAC and MP3 output (not needed for WAV)
@@ -80,6 +80,35 @@ gh attestation verify cd_ripper-*.whl --repo arguingbananas/cdaudio
 ```
 
 The first command checks the files against the checksums. The second ([GitHub CLI](https://cli.github.com)) checks GitHub's signed record that this repository's release workflow built the file. Then install the wheel with `python -m pip install "./cd_ripper-<version>-py3-none-any.whl[musicbrainz]"`.
+
+### On an old 32-bit PC (Debian 12)
+
+Debian 12 is the last Debian for 32-bit x86, and its Python is 3.11. There are two ways to run cd-ripper on it. Both were tested on a Pentium III (one core, 489 MB of RAM) with a 55-minute CD:
+
+| | rip to FLAC | verify | setup |
+|---|---|---|---|
+| v0.2.1 on Debian's Python 3.11 | 11 min | 11 min | nothing to build |
+| current release on Python 3.12 built from source | 13 min | 17 min | about 70 minutes to build Python |
+
+**v0.2.1** installs with Debian's own Python (see [Requirements](#requirements)) and verifies fastest. It lacks everything added since: stored drive offsets, `rip --verify`, the progress display and the free-space check.
+
+**The current release** needs Python 3.12, which you build yourself. Its rips are bit-identical to v0.2.1's. It verifies more slowly because Python 3.12 and later run this kind of pure-Python code noticeably slower than 3.11 on 32-bit x86. Building Python with `--enable-optimizations` took almost 4 hours and made `verify` only 6% faster, so it isn't worth it.
+
+```bash
+sudo apt install --no-install-recommends build-essential libssl-dev zlib1g-dev libffi-dev \
+  libbz2-dev liblzma-dev libsqlite3-dev uuid-dev libreadline-dev wget \
+  python3-venv git cdparanoia ffmpeg libdiscid0
+wget https://www.python.org/ftp/python/3.12.16/Python-3.12.16.tar.xz
+# Check the download against the checksum or signature on python.org first.
+tar xf Python-3.12.16.tar.xz && cd Python-3.12.16
+./configure --prefix="$HOME/python3.12" --with-ensurepip=install
+make && make altinstall
+cd .. && rm -rf Python-3.12.16 Python-3.12.16.tar.xz
+"$HOME/python3.12/bin/python3.12" -m venv ~/cdripper
+~/cdripper/bin/pip install "cd-ripper[musicbrainz] @ git+https://github.com/arguingbananas/cdaudio@v0.4.0"
+```
+
+The build needs about 400 MB of free space while it runs, and the installed Python takes about 330 MB. Leave out the `verify` extra: numpy has no 32-bit wheels.
 
 ## Usage
 
@@ -153,7 +182,7 @@ Check that every track was read exactly as other people's drives read the same C
 cdripper verify "./rips/Artist/Album" --drive /dev/sr0
 ```
 
-`verify` needs only ffmpeg. Installing numpy (`python -m pip install -e ".[verify]"`) makes it several times faster; without it the checksums are computed in pure Python (about 3 seconds per 5-minute track on a recent PC), which also works on machines numpy no longer supports, such as 32-bit x86: on a Pentium III, verifying a 55-minute CD takes about 11 minutes. Memory use stays small either way. CI runs the test suite on 32-bit x86 (Debian i386) without numpy.
+`verify` needs only ffmpeg. Installing numpy (`python -m pip install -e ".[verify]"`) makes it several times faster; without it the checksums are computed in pure Python (about 3 seconds per 5-minute track on a recent PC), which also works on machines numpy no longer supports, such as 32-bit x86: on a Pentium III, verifying a 55-minute CD takes about 17 minutes (see [On an old 32-bit PC](#on-an-old-32-bit-pc-debian-12)). Memory use stays small either way. CI runs the test suite on 32-bit x86 (Debian i386) without numpy.
 
 Each track is reported as **accurately ripped** (with AccurateRip's confidence: how many other rips agree), **matches a different pressing** (the same audio on a CD pressed at a slightly different position, found by searching up to 10,000 samples either way), **can't be checked** (the first or last track of a different pressing, which can't be shifted without audio from beyond the disc), or **no match**. The exit code is 0 when every track is verified, 1 when any isn't, and 2 when AccurateRip doesn't know the disc. Use `--disc N` for one disc of a multi-disc album folder.
 
