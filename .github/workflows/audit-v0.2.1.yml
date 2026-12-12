@@ -1,0 +1,41 @@
+name: Audit v0.2.1
+
+# v0.2.1 is the frozen release for Python 3.11 (Debian 12, 32-bit PCs) and gets no
+# updates, but people still install it. This checks its pinned dependencies for newly
+# published vulnerabilities once a month; a failure here means it may need a v0.2.2.
+
+on:
+  schedule:
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pip-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: v0.2.1
+          path: v0.2.1
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install v0.2.1 with all runtime extras into an isolated Python 3.11 env
+        run: |
+          python -m venv /tmp/app
+          # A 3.11 venv comes with pip and setuptools, which lag behind and are scanned
+          # below although v0.2.1 doesn't use them; upgrade them first.
+          /tmp/app/bin/python -m pip install --upgrade pip setuptools
+          /tmp/app/bin/pip install -c v0.2.1/requirements.txt "./v0.2.1[musicbrainz,verify]"
+      # main needs Python 3.12, so its pinned audit tool runs on 3.12.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the pinned audit tool from main
+        run: python -m pip install -c requirements.txt ".[dev]"
+      - name: Audit v0.2.1's installed runtime dependencies
+        run: pip-audit --path "$(/tmp/app/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
