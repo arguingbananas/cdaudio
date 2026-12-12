@@ -4,6 +4,8 @@ All notable changes to cd-ripper. Versions follow [semantic versioning](https://
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-11
+
 ### Added
 - CI runs the tests on 32-bit x86 (Debian i386, without numpy), so changes that break 32-bit machines are caught.
 
@@ -74,7 +76,8 @@ python -m pip install "cd-ripper[musicbrainz] @ git+https://github.com/arguingba
 
 First version: `rip` (cdparanoia, with optional FLAC or MP3 via ffmpeg) and `organize` (by tags, or with AcoustID and MusicBrainz via `--auto-release`).
 
-[Unreleased]: https://github.com/arguingbananas/cdaudio/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/arguingbananas/cdaudio/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/arguingbananas/cdaudio/releases/tag/v0.4.1
 [0.4.0]: https://github.com/arguingbananas/cdaudio/releases/tag/v0.4.0
 [0.3.0]: https://github.com/arguingbananas/cdaudio/releases/tag/v0.3.0
 [0.2.0]: https://github.com/arguingbananas/cdaudio/releases/tag/v0.2.0

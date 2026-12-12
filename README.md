@@ -105,7 +105,7 @@ tar xf Python-3.12.16.tar.xz && cd Python-3.12.16
 make && make altinstall
 cd .. && rm -rf Python-3.12.16 Python-3.12.16.tar.xz
 "$HOME/python3.12/bin/python3.12" -m venv ~/cdripper
-~/cdripper/bin/pip install "cd-ripper[musicbrainz] @ git+https://github.com/arguingbananas/cdaudio@v0.4.0"
+~/cdripper/bin/pip install "cd-ripper[musicbrainz] @ git+https://github.com/arguingbananas/cdaudio@v0.4.1"
 ```
 
 The build needs about 400 MB of free space while it runs, and the installed Python takes about 330 MB. Leave out the `verify` extra: numpy has no 32-bit wheels.
