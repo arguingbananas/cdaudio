@@ -334,3 +334,15 @@ def test_rip_reports_a_rip_error_without_a_traceback(rip_env, monkeypatch):
     assert result.exit_code == 1
     assert "The rip failed: Not enough free space in /music" in result.output
     assert "Traceback" not in result.output
+
+
+def test_rip_reports_an_os_error_without_a_traceback(rip_env, monkeypatch):
+    def failing_rip(*args, **kwargs):
+        raise PermissionError(13, "Permission denied", "/music/Artist")
+
+    monkeypatch.setattr(cli, "rip_cd", failing_rip)
+    result = _rip(rip_env, "--no-lookup")
+
+    assert result.exit_code == 1
+    assert "The rip failed: [Errno 13] Permission denied: '/music/Artist'" in result.output
+    assert "Traceback" not in result.output

@@ -1,3 +1,4 @@
+import math
 import shutil
 import subprocess
 import wave
@@ -23,7 +24,7 @@ def _write_silent_wav(path: Path):
 def fake_cdparanoia(monkeypatch):
     """Pretend to rip a 3-track disc: write trackNN.cdda.wav files into cdparanoia's cwd."""
 
-    def run(cmd, check, cwd=None):
+    def run(cmd, check, cwd=None, **kwargs):
         assert cmd[0] == "cdparanoia"
         for n in (1, 2, 3):
             _write_silent_wav(Path(cwd) / f"track{n:02d}.cdda.wav")
@@ -105,12 +106,12 @@ def test_rip_only_moves_files_from_this_rip(tmp_path, fake_cdparanoia):
 def test_rip_encodes_and_tags_flac_and_mp3(tmp_path, monkeypatch, format):
     real_run = subprocess.run
 
-    def run(cmd, check, cwd=None):
+    def run(cmd, check, cwd=None, **kwargs):
         if cmd[0] == "cdparanoia":
             for n in (1, 2, 3):
                 _write_silent_wav(Path(cwd) / f"track{n:02d}.cdda.wav")
             return None
-        return real_run([*cmd[:1], "-loglevel", "error", *cmd[1:]], check=check)
+        return real_run([*cmd[:1], "-loglevel", "error", *cmd[1:]], check=check, **kwargs)
 
     monkeypatch.setattr(ripper.subprocess, "run", run)
     monkeypatch.setattr(ripper, "_check_tool", lambda name: None)
@@ -156,7 +157,7 @@ def test_multi_disc_sets_get_disc_numbers_and_prefixed_names(tmp_path, fake_cdpa
 def test_ffmpeg_gets_the_encoder_settings(tmp_path, monkeypatch, format, quality, encoder_args):
     commands = []
 
-    def run(cmd, check, cwd=None):
+    def run(cmd, check, cwd=None, **kwargs):
         commands.append(cmd)
         if cmd[0] == "cdparanoia":
             _write_silent_wav(Path(cwd) / "track01.cdda.wav")
@@ -185,7 +186,7 @@ def test_ffmpeg_gets_the_encoder_settings(tmp_path, monkeypatch, format, quality
 def test_external_tools_get_absolute_paths(tmp_path, monkeypatch):
     commands = []
 
-    def run(cmd, check, cwd=None):
+    def run(cmd, check, cwd=None, **kwargs):
         commands.append(cmd)
         if cmd[0] == "cdparanoia":
             _write_silent_wav(Path(cwd) / "track01.cdda.wav")
@@ -209,7 +210,7 @@ def test_gap_before_track_one_is_not_ripped_as_a_track(tmp_path, monkeypatch):
     """Real discs can start track 1 a few sectors in; cdparanoia saves that gap as track00."""
     commands = []
 
-    def run(cmd, check, cwd=None):
+    def run(cmd, check, cwd=None, **kwargs):
         commands.append(cmd)
         for n in (0, 1, 2):  # what cdparanoia -B writes when given no span
             _write_silent_wav(Path(cwd) / f"track{n:02d}.cdda.wav")
@@ -226,7 +227,7 @@ def test_gap_before_track_one_is_not_ripped_as_a_track(tmp_path, monkeypatch):
 
 
 def _recording_cdparanoia(monkeypatch, commands, temp_dirs):
-    def run(cmd, check, cwd=None):
+    def run(cmd, check, cwd=None, **kwargs):
         commands.append(cmd)
         if cmd[0] == "cdparanoia":
             temp_dirs.append(Path(cwd))
@@ -264,7 +265,7 @@ def test_each_rip_gets_its_own_temp_folder_and_cleans_it_up(tmp_path, monkeypatc
 
 
 def test_temp_folder_is_removed_even_when_the_rip_fails(tmp_path, monkeypatch):
-    def run(cmd, check, cwd=None):
+    def run(cmd, check, cwd=None, **kwargs):
         _write_silent_wav(Path(cwd) / "track01.cdda.wav")
         raise subprocess.CalledProcessError(1, cmd)
 
@@ -291,10 +292,22 @@ SPACE_TOC = {1: (0, 4500), 2: (4500, 9000), 3: (13500, 13500)}
 MB = 1024 * 1024
 
 
-def test_space_needed_fits_the_disc_as_wav_plus_a_margin_for_encoding():
-    wav_total = (4500 + 9000 + 13500) * 2352 + 3 * 44
-    assert ripper.space_needed(SPACE_TOC) == wav_total + 64 * MB
-    assert ripper.space_needed({}) == 0
+def test_space_needed_fits_the_disc_as_wav_plus_the_peak_while_encoding():
+    wavs = [4500 * 2352 + 44, 9000 * 2352 + 44, 13500 * 2352 + 44]
+    margin = 64 * MB
+    assert ripper.space_needed(SPACE_TOC, "wav") == sum(wavs) + margin
+    # FLAC at up to 0.75 of the WAV: the peak comes while track 3 is encoded, after
+    # tracks 1 and 2 have freed a quarter of their size.
+    flac_peak = 0.75 * wavs[2] - 0.25 * (wavs[0] + wavs[1])
+    assert ripper.space_needed(SPACE_TOC, "flac") == sum(wavs) + math.ceil(flac_peak) + margin
+    # MP3 at up to 0.25: the peak comes while track 1 is encoded.
+    assert ripper.space_needed(SPACE_TOC, "mp3") == sum(wavs) + math.ceil(0.25 * wavs[0]) + margin
+    assert ripper.space_needed({}, "flac") == 0
+
+
+def test_space_needed_counts_tracks_in_order_whatever_order_the_toc_lists_them():
+    shuffled = {3: SPACE_TOC[3], 1: SPACE_TOC[1], 2: SPACE_TOC[2]}
+    assert ripper.space_needed(shuffled, "flac") == ripper.space_needed(SPACE_TOC, "flac")
 
 
 def _free_space(monkeypatch, free_bytes):
@@ -309,9 +322,10 @@ def test_rip_stops_before_reading_when_the_disc_would_not_fit(
     _free_space(monkeypatch, 50 * MB)
     monkeypatch.setattr(ripper.subprocess, "run", lambda *a, **k: pytest.fail("ripped anyway"))
 
-    with pytest.raises(ripper.RipError, match=r"needs about 125 MB .* and 50 MB is free"):
+    with pytest.raises(ripper.RipError, match=r"needs about 140 MB .* and 50 MB is free"):
         ripper.rip_cd("/dev/cdrom", tmp_path, "flac", _metadata())
-    assert not any(p.name.startswith("_tmp") for p in tmp_path.rglob("*"))
+    # Nothing is left behind: no temp folder and no empty album folder.
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_rip_goes_ahead_when_the_disc_fits_or_its_size_is_unknown(
@@ -324,3 +338,29 @@ def test_rip_goes_ahead_when_the_disc_fits_or_its_size_is_unknown(
     _free_space(monkeypatch, 1 * MB)
     monkeypatch.setattr(ripper, "_query_toc", lambda device: {})
     assert len(ripper.rip_cd("/dev/cdrom", tmp_path / "b", "wav", _metadata())) == 3
+
+
+def test_query_toc_gives_up_on_a_drive_that_does_not_answer(monkeypatch):
+    def stalled(cmd, **kwargs):
+        assert kwargs.get("timeout")
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+
+    monkeypatch.setattr(ripper.subprocess, "run", stalled)
+    assert ripper._query_toc("/dev/cdrom") == {}
+
+
+def test_a_failed_ffmpeg_carries_its_error_message(tmp_path, monkeypatch):
+    def run(cmd, check, cwd=None, **kwargs):
+        if cmd[0] == "cdparanoia":
+            _write_silent_wav(Path(cwd) / "track01.cdda.wav")
+            return None
+        assert kwargs.get("capture_output") and kwargs.get("text")
+        raise subprocess.CalledProcessError(1, cmd, stderr="No space left on device\n")
+
+    monkeypatch.setattr(ripper.subprocess, "run", run)
+    monkeypatch.setattr(ripper, "_check_tool", lambda name: None)
+    monkeypatch.setattr(ripper, "_query_toc", lambda device: {})
+
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        ripper.rip_cd("/dev/cdrom", tmp_path, "flac", {"tracks": {}})
+    assert failure.value.stderr == "No space left on device\n"

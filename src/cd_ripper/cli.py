@@ -133,7 +133,7 @@ def rip(
         display.finish()
         _report_tool_failure(exc)
         sys.exit(1)
-    except RipError as exc:
+    except (RipError, OSError) as exc:
         display.finish()
         click.echo(f"The rip failed: {exc}", err=True)
         sys.exit(1)
